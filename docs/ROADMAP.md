@@ -1,7 +1,7 @@
 # Roadmap
 
 > Status: Agreed plan. Durations are rough planning ranges for one to two developers working with coding agents, not commitments.
-> Version scheme: phases ship internal builds `0.<phase>`; the MVP release is **1.0** after Phase 7.
+> Version scheme: Phases 1 and 2 shipped `0.1` and `0.2`. The Code-OSS pivot (ADR-0015) shipped **`0.3.0` on 2026-10-28**, together with the first, minimal parts of Phases 3 to 6 and packages for Windows, Linux and macOS (section 5). Phases 3 to 6 complete in `0.4` to `0.7`; the MVP release is **1.0** after Phase 7.
 
 ## 1. Changes from the suggested sequence
 
@@ -16,7 +16,8 @@ The suggested phase order is kept, with four adjustments driven by risk:
 flowchart LR
     P0["Phase 0<br/>Foundations + spikes"] --> P1["Phase 1<br/>Desktop shell"]
     P1 --> P2["Phase 2<br/>Minimal harness"]
-    P2 --> P3["Phase 3<br/>Coding workspace<br/>+ verification"]
+    P2 --> PV["Pivot<br/>Code-OSS fork"]
+    PV --> P3["Phase 3<br/>Coding workspace<br/>+ verification"]
     P3 --> P4["Phase 4<br/>Live previews"]
     P4 --> P5["Phase 5<br/>Visual editing"]
     P3 --> P6["Phase 6<br/>Companion + Stage 1 extensions"]
@@ -30,11 +31,11 @@ Phase 6 depends on Phase 3 (runtime events exist), not on Phase 5, so it can run
 
 | In MVP (1.0) | Later |
 |---|---|
-| Windows | macOS, Linux packages |
+| Windows (tested by hand); Linux and macOS packages built by CI since 0.3.0 (Linux checked under WSL, macOS not yet on a real Mac) | Code signing and notarisation, auto-update |
 | OpenRouter | Direct Anthropic, OpenAI, Google; local models |
 | Agent + Ask modes, project and general workspaces | Multiple windows, remote runtimes |
 | File, search, command, process, check, preview, Git read + commit, visual tools | `fetch_url`, push/pull with approval, LSP integration |
-| Generic + `vite-react` preview; visual editing for Tailwind and inline styles | Next.js, Expo, CSS Modules, usage-site prop edits, static sites |
+| `vite-react`, generic (dev script), static (`index.html`) and command (saved start command) previews; visual editing for Tailwind and inline styles | Next.js, Expo, CSS Modules, usage-site prop edits |
 | Companion: static + dotLottie renderers, 3 built-in skins | Rive renderer |
 | Stage 1 extensions: themes, companion skins, layout presets; local install; CLI | Stage 2 UI mods, Stage 3 MCP integrations, repository/marketplace, signing |
 | Tool-level checkpoints | Shadow-repo checkpoints, auto-commit to branch |
@@ -164,18 +165,63 @@ Still open from Phase 0: a clean-machine run of DEVELOPMENT_SETUP.md and WebKit 
 
 **Definition of done:** acceptance criteria met; J-02 and a file-only J-06 pass in E2E.
 
-### Phase 3: Coding workspace and verification (4 to 6 weeks) → 0.3
+**Acceptance (2026-10-26, 0.2.0).** Checked on the development machine (Windows 11):
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| First timeline activity within 2 s of sending (J-06) | Met | `e2e/journeys/agent-file-edit.spec.ts`, `packages/runtime/test/agent-turn.test.ts` |
+| Cancel reaches idle in < 2 s in 99 of 100 scripted runs (NFR-025) | Met: 100 of 100, p50 1.6 ms, p99 7.9 ms (half cancelled while streaming, half while waiting for approval) | `scripts/bench-cancel.mjs`; `agent-interaction.test.ts` cancels 5 times per run |
+| Fake API key canary absent from all files and events (NFR-007) | Met: the key travels only in the provider request's header; no event, log line or file under the data dir holds it, even when pasted into a message. The desktop app was also checked by hand: no file under its data, config or log folders held the test key | `packages/runtime/test/agent-canary.test.ts` |
+| Provider failure scenarios (TESTING_STRATEGY.md section 5) | Met: first-byte and idle timeouts, mid-stream errors, 429, 402, a tool that throws or ignores cancellation, an interrupted session, a denied approval, a file changed during an edit, disk full or permission errors | `provider-caller.test.ts`, `agent-failures.test.ts`, `runner.test.ts`, `agent-recovery.test.ts`, `agent-approvals.test.ts`, `write-tools.test.ts`, `write-failures.test.ts` |
+| Revert turn restores all tool-modified files byte for byte | Met, including CRLF files with a BOM, created and deleted files | `checkpoints.test.ts`, `agent-recovery.test.ts`, J-06 E2E |
+| DoD: J-02 and a file-only J-06 pass in E2E | Met, with J-14 (approvals) too | `e2e/journeys/provider-setup.spec.ts`, `agent-file-edit.spec.ts`, `agent-approvals.spec.ts` |
+| Deliverable: create and edit files end to end with a real OpenRouter key | Desktop app checked by hand with the scripted provider (the Host's secrets commands, `runtime.configure`, a full turn, ripgrep search); a run with a real key waits for the owner's key | live check, 2026-10-26 |
+
+Found and fixed during the phase: user messages and session titles were stored without masking (the canary test caught it); the session picker collapsed and tool rows wrapped in the agent panel (found in the desktop app).
+
+**Decisions made while building Phase 2 (2026-10-22 to 2026-10-26):**
+- Phase 2 is on its own branch, `phase-2/agent-harness`, made from `phase-1/desktop-shell`, so PR #1 stays Phase 1 only.
+- Session history is the session's stored events (`sessions.history`); the Workbench folds stored and live events through one reducer. Text deltas are not stored; `model.step_completed` carries each step's full text.
+- The runtime gets the settings it acts on from the Host (`runtime.configure`, after every handshake and change), because the Host owns `settings.json`.
+- The SSE parser is our own (ADR-0005 notes): `eventsource-parser` could not be installed with the npm registry unreachable. The Markdown renderer is our own too (`apps/desktop/src/ui/markdown/`), producing React elements only, for the same reason and because it avoids HTML strings entirely.
+- Text search uses ripgrep 15.2.0 as a second sidecar (`jesutobits-rg`, `scripts/fetch-sidecars.mjs`), with a JS fallback. `fs.search` serves the Workbench's project search (FR-074).
+- On Linux the credential store is the kernel keyring for now (ADR-0008 notes).
+- Phase 2 session rules: per tool, and per path for `delete_path`; secret-file reads always ask. "Always allow in this project" arrives with commands (Phase 3).
+- Tests and small self-contained modules were drafted with opencode (GLM and DeepSeek models) from written briefs and reviewed before commit; the reviews found and fixed a stored-secret leak (user messages and session titles were saved unmasked) and several wrong expectations.
+
+### Pivot: Code-OSS fork (3 to 4 weeks) → 0.3
+
+> **Done: 0.3.0, 2026-10-28.** Open from this phase: `@vscode/test-electron` integration tests in CI, and the NFR-001/004/006 measurements against a plain Code-OSS build.
+
+ADR-0015 moves Jesutobits from the Tauri shell to a Code-OSS fork. Phase 2's runtime carries over unchanged; the Workbench's IDE features are replaced by VS Code's. Phases 3 to 7 below are restated for the fork, and their version numbers move up by one.
+
+**Included**
+- A. Archive the Tauri shell (tag `tauri-final`, branch `archive/tauri`); ADR-0015; AGENTS.md invariants and gates; this roadmap.
+- B. `apps/vscode-extension`: runtime supervisor on `ELECTRON_RUN_AS_NODE` (handshake, restart with backoff, kill on deactivate, PID ledger for NFR-010); reverse methods on `SecretStorage`, `workspace.fs` trash and `revealFileInOS`; workspace folder as the project; `jesutobits.*` settings to `runtime.configure`; `WebviewHostBridge` (CSP, nonce, schema checks, method allowlist); the Phase 2 agent panel in a webview styled with `--vscode-*` variables; approvals and reverts through `vscode.diff`; status bar agent state; onboarding walkthrough and "Set OpenRouter API key" command.
+- C. `jesutobits-ide`: fork of `microsoft/vscode` at a stable tag; `product.json` branding, icons and Open VSX gallery; telemetry and updates off; the extension as a built-in; default layout (agent in the secondary side bar: done by the extension's contribution and a configuration default, no patch) and welcome page as patches listed in `PATCHES.md`; Windows installer; CI; `UPSTREAM.md` merge procedure.
+- D. Delete `apps/desktop`, the Rust Host and the Node sidecar scripts; update README, ARCHITECTURE, PROJECT_STRUCTURE, SECURITY and UX_AND_INTERFACE.
+
+**Deliverables:** the branded app installs on Windows and runs a Phase 2 J-06 turn (scripted provider) from the agent panel.
+
+**Acceptance criteria**
+- Extension integration tests (`@vscode/test-electron`, ScriptedProvider): handshake, secret round-trip, a turn with approval and byte-exact revert, cancel under 2 s, key canary absent from webview messages and logs.
+- NFR-001, NFR-004 and NFR-006 measured against the same Code-OSS build without the extension.
+- The installed app uses its own name, data folder and Open VSX; no request goes to Microsoft telemetry or update endpoints.
+
+**Risks:** first fork build on the development machine (RN-43); upstream merge cost (ADR-0015 revisit triggers).
+
+### Phase 3: Coding workspace and verification (4 to 6 weeks) → 0.4
 
 **Objectives:** the agent can run commands safely, the user has a real IDE toolset, and completion claims are backed by evidence.
 
 **Included**
 - ProcessSupervisor (argv spawning, Windows shims, env allowlist, timeouts, tree kill, orphan ledger); tools `run_command`, `start_process`, `list_processes`, `read_process_output`, `stop_process`.
 - Command classifier; full policy matrix; approval cards; session and project rules with script fingerprints; prohibited list; audit view.
-- Restricted mode enforcement.
-- Terminal panel with Host PTYs (`portable-pty`).
-- GitService and tools (`git_status`, `git_diff`, `git_log`, `git_commit`); minimal Git panel.
-- Check profiles, `run_check`, verification ledger, turn summary with labels, Problems panel with parsers.
-- Full timeline (categories, durations, expandable details, filters); multi-file diff review.
+- Restricted mode enforcement, mapped to VS Code Workspace Trust.
+- Agent process output in VS Code output channels or read-only pseudoterminals (interactive terminals are VS Code's).
+- GitService and tools (`git_status`, `git_diff`, `git_log`, `git_commit`); the Git UI is VS Code's.
+- Check profiles, `run_check`, verification ledger, turn summary with labels, check problems published as VS Code diagnostics.
+- Full timeline (categories, durations, expandable details, filters); multi-file diff review in VS Code's diff editor.
 - Command side-effect detection in checkpoints.
 
 **Excluded:** previews, visual editing, companion visuals.
@@ -187,23 +233,23 @@ Still open from Phase 0: a clean-machine run of DEVELOPMENT_SETUP.md and WebKit 
 **Acceptance criteria**
 - Every row of the SECURITY.md policy matrix and prohibited list has a passing test.
 - Editing a package script invalidates its session rule (T4).
-- No orphan processes after 20 forced Host kills on Windows (NFR-010).
+- No orphan processes after 20 forced extension-host kills on Windows (NFR-010).
 - A turn that changes files without fresh passing checks is never labelled Verified (property test).
 - J-07, J-14, J-15 pass in E2E.
 
-**Tests:** process supervisor (Windows and Linux), permission tables, journeys, desktop PTY smoke.
+**Tests:** process supervisor (Windows and Linux), permission tables, journeys, extension integration tests.
 
 **Risks:** Windows quoting edge cases for `cmd.exe`; noisy check output parsing (fallback to exit codes).
 
 **Definition of done:** acceptance criteria met; security review of the broker and classifier by a second person.
 
-### Phase 4: Live previews (3 to 4 weeks) → 0.4
+### Phase 4: Live previews (3 to 4 weeks) → 0.5
 
 **Objectives:** reliable in-app previews for any project with a dev script, and agent-side preview verification.
 
 **Included**
 - PreviewManager with `generic` and `vite-react` adapters (launcher without instrumentation first), port allocation, readiness, logs, lifecycle, project-switch behaviour, orphan reaping.
-- Preview panel: toolbar, viewport presets, logs tab, open in browser, crash states, LAN-binding warning.
+- Preview panel as a VS Code webview panel hosting the preview iframe: toolbar, viewport presets, logs tab, open in browser, crash states, LAN-binding warning. Re-check Spike S3's iframe findings (RN-37, RN-38) inside VS Code webviews first.
 - Preview tools for the agent; `check_preview` with headless Chromium-family browser via `playwright-core` (system Edge/Chrome, on-demand download fallback).
 - Bridge script v0 (hello, page errors, route changes) with origin and nonce checks.
 - Verification includes preview checks for UI-affecting changes.
@@ -219,7 +265,7 @@ Still open from Phase 0: a clean-machine run of DEVELOPMENT_SETUP.md and WebKit 
 - Busy preferred port is handled (port-hog test) with a visible notice.
 - Crashed dev server shows last error lines within 1 s of exit.
 - `check_preview` reports console errors from a fixture page that throws.
-- Frame cannot invoke Tauri IPC (desktop test).
+- Frame cannot reach the webview's `HostBridge` or any VS Code API (extension test).
 
 **Tests:** preview manager suite, real-Vite nightly, journeys J-04, J-08.
 
@@ -227,7 +273,7 @@ Still open from Phase 0: a clean-machine run of DEVELOPMENT_SETUP.md and WebKit 
 
 **Definition of done:** acceptance criteria met; ADR-0010 confirmed.
 
-### Phase 5: Visual editing (5 to 7 weeks) → 0.5
+### Phase 5: Visual editing (5 to 7 weeks) → 0.6
 
 **Objectives:** the defining feature: select, inspect, draft and apply real source edits for the supported React subset.
 
@@ -259,13 +305,13 @@ Still open from Phase 0: a clean-machine run of DEVELOPMENT_SETUP.md and WebKit 
 
 **Definition of done:** acceptance criteria met; usability test with at least 5 users (2 beginners, 3 frontend developers) with no blocking issues.
 
-### Phase 6: Companion and Stage 1 customisation (3 to 5 weeks) → 0.6
+### Phase 6: Companion and Stage 1 customisation (3 to 5 weeks) → 0.7
 
 **Objectives:** the companion and the first extension ecosystem layer.
 
 **Included**
 - CompanionController (states, priorities, dwell, reactions), StaticRenderer, LottieRenderer (self-hosted WASM), built-in skins Ember, Dot, Pip; settings; accessibility.
-- `packages/extension-schema` validator; Host archive checks and `jesutobits-ext://` serving; install, update, enable, disable, switch, uninstall; registry; compatibility checks; safe mode.
+- `packages/extension-schema` validator; archive checks in the extension and pack assets served to webviews through `localResourceRoots`; install, update, enable, disable, switch, uninstall; registry; compatibility checks; safe mode. Theme packs compile to VS Code colour themes, so the editor and chrome follow them.
 - Theme and companion previews; Extensions settings UI; developer mode (load unpacked, live reload, token inspector, export theme).
 - `@jesutobits/extension-cli` (`init`, `validate`, `pack`); authoring guide.
 
@@ -296,7 +342,7 @@ Still open from Phase 0: a clean-machine run of DEVELOPMENT_SETUP.md and WebKit 
 - Security review against SECURITY.md; threat-model regression tests; Workbench CSP finalised; dependency audit; Node Permission Model evaluation for the runtime (RN-17).
 - Recovery: database and settings corruption paths, crash loops, interrupted turns.
 - Performance pass against all NFRs; memory and startup profiling.
-- Packaging: Windows installer, code signing (installer and sidecars), Tauri updater with signature verification; packaging tests.
+- Packaging: the fork's Windows installer, code signing, an update channel (none by default; decide Q13), packaging tests, an upstream merge to the latest stable VS Code.
 - Accessibility audit (NVDA), copy review, diagnostics page, export and reset.
 - Documentation: user guide, troubleshooting, extension authoring guide final.
 
@@ -321,20 +367,42 @@ Still open from Phase 0: a clean-machine run of DEVELOPMENT_SETUP.md and WebKit 
 | Q1 | App identifier (the product name, Jesutobits, is decided) | Proposed `dev.jesutobits.app`; switch to a domain you control if you have one | Before Phase 7 (identifier affects data paths) |
 | Q2 | Licence (open source, source-available, proprietary) | Architecture is neutral; keep third-party licences compatible with all options | Phase 0 |
 | Q3 | Should Jesutobits bundle a Node toolchain for user projects to help beginners? | No; detect and guide (ADR-0011) | After Phase 4 beginner testing |
-| Q4 | macOS and Linux release timing | After 1.0; keep CI on Ubuntu and WebKit tests from Phase 1 | After 1.0 |
+| Q4 | macOS and Linux release timing | **Decided 2026-10-28:** packages for Linux x64 and macOS (Apple Silicon and Intel) from 0.3.0, unsigned, beside Windows | Done |
 | Q5 | Next providers | Anthropic and OpenAI direct, then a local-model adapter | 1.1 planning |
 | Q6 | Opt-in crash reporting | None in 1.0 | After 1.0 |
-| Q7 | Code-signing certificates and Apple developer account | Budget needed for Windows signing by Phase 7 | Phase 3 |
+| Q7 | Code-signing certificates and Apple developer account | No Apple Developer account yet (2026-10-28): Mac builds are signed ad hoc and users choose Open Anyway once; Windows builds are unsigned (SmartScreen). Budget for both before 1.0 | Phase 7 |
 | Q8 | Auto-commit agent turns to a work branch (opt-in) | Not in 1.0 | 1.1 planning |
-| Q9 | Recommended default model | Choose from eval results, not reputation | Phase 3 |
+| Q9 | Recommended default model | The welcome popup offers a free coding model (Laguna S 2.1, chosen 2026-10-28 from OpenRouter's free list and published coding benchmarks), with its data-use note; the recommended paid default still comes from eval results, not reputation | Phase 3 |
 | Q10 | General workspace file previews (Markdown, CSV, images) | Markdown and images only in 1.0 | Phase 4 |
 | Q11 | Extension signing scheme for a future repository | Decide with the repository design | Post-1.0 |
 | Q12 | Default for "Install without running scripts" | Off (most projects need scripts), visible on every install card | Phase 3 user testing |
+| Q13 | How the fork updates itself | No auto-update in 1.0; users download new installers. Revisit with code signing | Phase 7 |
+| Q14 | Which VS Code release the fork follows | **Decided:** 1.143.1 at fork time; merge each new stable within a month (`jesutobits-ide/UPSTREAM.md`) | Done |
+
 ## 5. Next implementation milestone
 
-**Phase 2** (section 3): the minimal agent harness. Phase 1 is complete (0.1.0, acceptance above). Phase 0's record follows.
+**Phase 3 on the fork**, starting with what 0.3.0 left open.
 
-**Phase 0**, in this order:
+**0.3.0 (released 2026-10-28)** shipped the Code-OSS pivot and the first, minimal parts of Phases 3 to 6, published as the GitHub release [`v0.3.0` of jesutobits-ide](https://github.com/divinefavourak/jesutobits-ide/releases/tag/v0.3.0) with the `v0.3.0` tag of this repository built in:
+
+- **The pivot (section 3).** The extension hosts the runtime on VS Code's Electron, with the agent panel and preview in webviews behind a schema-checked bridge. `jesutobits-ide` builds Code-OSS 1.143.1 with eight patches (`PATCHES.md`): no Copilot build, AI features hidden, the two-column welcome popup with Sign in with OpenRouter, the Studio layout, the title-bar avatar and account popup, and Linux packaging without the tunnel CLI and with Jesutobits' own package metadata.
+- **Platforms.** CI builds Windows x64 (installer), Linux x64 (`.deb`, `.rpm`, `.tar.gz`) and macOS Apple Silicon and Intel (`.dmg`, `.zip`, signed ad hoc) in parallel; a tag `v<version>` publishes them as a release. Windows is tested by hand, Linux under WSL; macOS has not been opened on a real Mac.
+- **From Phase 3:** `run_command` with approval; agent output in the timeline; reasoning capped and empty replies never ending a turn (AGENT_HARNESS.md section 3.4).
+- **From Phase 4:** the preview panel with four strategies (`vite-react`, generic, static with live reload, a saved start command) and a live-output view for programs without a page (VISUAL_EDITING.md sections 3 and 4).
+- **From Phase 5:** Inspect mode with source locations, Tailwind class and inline-style edits through HMR, and Ask the agent about an element.
+- **From Phase 6:** the companion with three skins, six Studio themes and Change the Look; the Learning Centre.
+- **Accounts:** Sign in with OpenRouter (OAuth PKCE), the free-model choice, and a local profile (SECURITY.md section 3, UX_AND_INTERFACE.md section 3).
+
+**Next, in order:**
+
+1. Integration tests in CI (`@vscode/test-electron`): handshake, secrets, a turn with approval and revert, the preview strategies.
+2. The rest of Phase 3: `start_process` and process tools, Git tools, check profiles and the verification ledger, the policy matrix tests.
+3. Smaller size: leave the unused Copilot runtime (`@github/copilot-sdk`, about 148 MB installed) out of the fork's builds.
+4. A first run on a real Mac, then code signing (Q7).
+5. The rest of Phases 4 to 6: viewport presets, drafts and undo for visual edits, Stage 1 extension packs.
+6. Known flaky test: `stdio.test.ts`'s 2-second startup check fails under full-suite load on the development machine (it passes alone).
+
+**Record of Phase 0** (2026-10-20), in the order it was planned:
 
 1. Scaffold the monorepo (PROJECT_STRUCTURE.md) and CI; confirm DEVELOPMENT_SETUP.md works on a clean Windows machine.
 2. Write `packages/protocol` envelope, `JesutobitsError` and the `runtime.initialize`/`ping`/`shutdown` schemas.

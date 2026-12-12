@@ -2,6 +2,8 @@
 
 > Status: Agreed design (ADR-0008, provisional on `node:sqlite`).
 
+> **Reading this after ADR-0015 (Code-OSS fork):** "Host" is now the Jesutobits VS Code extension (`apps/vscode-extension/src`); "Workbench" is VS Code's window plus Jesutobits webviews (`apps/vscode-extension/webview`); Tauri IPC and capabilities are webview `postMessage` checked against `packages/protocol/src/webview.ts`; the OS credential store is VS Code SecretStorage; the "Node sidecar" is the runtime process on VS Code's Electron. Explorer, editor, terminal, Git, settings and colour themes are VS Code's. Sections are rewritten as their features are built on the fork.
+
 ## 1. Principles
 
 1. **Local only.** No remote backend, no accounts, no sync in the MVP.
@@ -12,17 +14,19 @@
 
 ## 2. Where things live
 
-Paths come from Tauri's path API. Examples use the proposed bundle identifier `dev.jesutobits.app` (ROADMAP open question Q1).
+Since 0.3.0 Jesutobits keeps its data in the app's (VS Code's) own folders. The data folder is named after the product (`Jesutobits`, ROADMAP Q1); the examples are Windows, with Linux and macOS in the last column.
 
-| Directory (Tauri name) | Windows example | Contents |
-|---|---|---|
-| App config dir | `%APPDATA%\dev.jesutobits.app\` | `settings.json`, `ui-state.json`, backups of both |
-| App local data dir | `%LOCALAPPDATA%\dev.jesutobits.app\` | `jesutobits.db` (+ WAL), `checkpoints/`, `extensions/`, `backups/`, `cache/` (model list, Playwright browser if downloaded) |
-| App log dir | `%LOCALAPPDATA%\dev.jesutobits.app\logs\` | `host.jsonl`, `runtime.jsonl`, `workbench.jsonl` and rotations |
-| OS credential store | Windows Credential Manager | Entries with service `dev.jesutobits.app`, account `provider:openrouter:default` etc. |
-| App resources (read-only) | Install directory | Runtime bundle, Node sidecar, ripgrep sidecar, preview launcher, Vite plugin bundle, bridge, built-in themes and skins, templates |
+| What | Windows | Linux / macOS | Contents |
+|---|---|---|---|
+| Settings | `%APPDATA%\Jesutobits\User\settings.json` | `~/.config/Jesutobits/User/` / `~/Library/Application Support/Jesutobits/User/` | `jesutobits.*` settings beside VS Code's, written through VS Code's settings |
+| Extension state | the same folder's `globalStorage/state.vscdb` | the same | The panel's UI state, the profile picture (global state) |
+| Runtime data | `%APPDATA%\Jesutobits\User\globalStorage\jesutobits.jesutobits\` | the same under the folders above | `jesutobits.db` (+ WAL), `checkpoints/` |
+| Logs | `%APPDATA%\Jesutobits\logs\<session>\window<n>\exthost\jesutobits.jesutobits\Jesutobits.log` | the same under the folders above | The extension's and the runtime's log, secrets masked |
+| Credentials | Windows Credential Manager | GNOME Keyring or KWallet / Keychain | Through VS Code SecretStorage, keyed `provider:openrouter:<profile>` |
+| User extensions, CLI data | `~\.jesutobits\` | `~/.jesutobits/` | Open VSX extensions, `argv.json` |
+| App resources (read-only) | The install folder | `/usr/share/jesutobits/` / `Jesutobits.app` | The built-in Jesutobits extension: runtime bundle, preview launcher, Vite plugin, bridge, built-in themes and skins |
 
-Large and machine-specific data (database, checkpoints) goes in the **local** data dir, not the roaming one.
+The Tauri app used `%APPDATA%\dev.jesutobits.app\` and `%LOCALAPPDATA%\dev.jesutobits.app\`; nothing is migrated from there.
 
 ### 2.1 What belongs where
 
@@ -198,6 +202,8 @@ CREATE TABLE model_cache (
 );
 ```
 
+Phase 2 (migration `0002_agent.sql`) created the agent tables as above, with these differences: `turns` also has `mode` (`agent` or `ask`), `model_id`, `retry_of` (the failed or interrupted turn a retry continues) and `error_json`; `events.session_id` is required and cascades with its session; `permission_rules` has a `description` (the rule in words, as the approval card showed it); `checkpoints` has one row per turn and path (`UNIQUE (owner_id, path)`), with `after_hash` null for a removed file. `evidence` and `managed_processes` arrive with Phase 3. `messages` hold what the model sees; `events` hold what the Workbench shows.
+
 Write patterns: text deltas are streamed to the UI but persisted only as the final assistant message per step. Tool, permission, check and state-change events are persisted as they happen, in short transactions. Bursts (for example many `tool.output_delta` events) are grouped into one transaction per flush rather than one per event: Spike S1 measured about 0.2 ms per single-row commit with WAL and `synchronous=NORMAL`, so 10,000 autocommitted rows took 2.1 to 2.5 s, against 0.2 to 0.9 s in transactions (`docs/spikes/S1.md`).
 
 ## 5. Settings files
@@ -227,7 +233,7 @@ Write patterns: text deltas are streamed to the UI but persisted only as the fin
 
 No field in either file may contain a secret. A unit test scans the settings schema for field names like `key`, `token`, `secret` and fails unless the field is on an explicit allowlist (for example `profile`).
 
-Implementation (Phase 1): the Host's `settings_store/` and the Zod schema `packages/protocol/src/settings.ts` define the sections in use so far (`workspace`, `appearance`, `terminal`, `privacy`, `developer`); later phases add theirs with defaults, which needs no version bump. `workspace.defaultFolder` is `null` until onboarding asks. Sections the Host does not know (from a newer version) are kept when it writes. Both sides run `fixtures/settings/cases.json`, and a Rust test compares the serde defaults with `packages/protocol/generated/settings.defaults.json`, generated from the Zod schema. Nothing is written until the first change. A settings file with a higher `schemaVersion` is read leniently and never written (`storage.settings_newer` notice), so a downgrade cannot destroy it.
+Implementation (Phase 1): the Host's `settings_store/` and the Zod schema `packages/protocol/src/settings.ts` define the sections in use so far (`workspace`, `appearance`, `terminal`, `privacy`, `developer`; Phase 2 added `providers` and `agent` as shown above, with `providers.openrouter.defaultModel` null until the user picks one); later phases add theirs with defaults, which needs no version bump. `workspace.defaultFolder` is `null` until onboarding asks. Sections the Host does not know (from a newer version) are kept when it writes. Both sides run `fixtures/settings/cases.json`, and a Rust test compares the serde defaults with `packages/protocol/generated/settings.defaults.json`, generated from the Zod schema. Nothing is written until the first change. A settings file with a higher `schemaVersion` is read leniently and never written (`storage.settings_newer` notice), so a downgrade cannot destroy it.
 
 `ui-state.json` holds window bounds, per-project layout (keyed by `prj_` ID), open tabs and cursor positions, collapsed panels, onboarding step, last safe-mode marker.
 

@@ -2,6 +2,8 @@
 
 > Status: Agreed interaction design. Visual design (exact colours, typography) is defined by the built-in themes (EXTENSION_SYSTEM.md section 4).
 
+> **Reading this after ADR-0015 (Code-OSS fork):** "Host" is now the Jesutobits VS Code extension (`apps/vscode-extension/src`); "Workbench" is VS Code's window plus Jesutobits webviews (`apps/vscode-extension/webview`); Tauri IPC and capabilities are webview `postMessage` checked against `packages/protocol/src/webview.ts`; the OS credential store is VS Code SecretStorage; the "Node sidecar" is the runtime process on VS Code's Electron. Explorer, editor, terminal, Git, settings and colour themes are VS Code's. Sections are rewritten as their features are built on the fork.
+
 ## 1. UX principles
 
 | Principle | In practice |
@@ -48,6 +50,21 @@ Shown on first run (FR-001). A step indicator shows 7 steps. Back is always avai
 | 7. First project | Create from template, Open folder, or Explore a sample project | Ends in the Workbench |
 
 Phase 1 (2026-10-22): steps 4 and 5 say the agent and providers arrive in 0.2 and can be skipped; step 6 has the theme and says companions arrive in 0.6; step 7 offers New project, Open folder and the start screen (no sample project yet). Jesutobits does not open web pages yet, so the toolchain step shows each install address with a Copy button. The Documents folder comes from the Host (`HostBridge.paths.documents`); without one the user must choose a folder.
+
+Code-OSS fork (2026-10-27, ADR-0015): the table above describes the Tauri app. Jesutobits now greets a new user with a popup over the workbench: VS Code's own onboarding modal (focus trap, progress dots, Escape or the close button skips) with Jesutobits' steps, added by `jesutobits-ide` patch 003. VS Code covers the workspace folder (any folder opens) and toolchain checks, so the steps are:
+
+| Step | Content | Effect |
+|---|---|---|
+| 1. A little hello | "You bring the idea. We'll find the way.", Buddy, and Just getting started / Finding my feet / I know my way around | `jesutobits.experience` |
+| 2. Make it yours | The six Studio themes (Cosy & dark, Light & airy) as cards with a preview in each theme's colours | `workbench.colorTheme`, applied at once |
+| 3. Meet your co-builder | Sign in with OpenRouter (`jesutobits.connectOpenRouter`, the browser; patch 005) or "I have a key" (VS Code's password box, `jesutobits.setApiKey`); Use the free model (`jesutobits.useFreeModel`: Laguna S 2.1 by Poolside, with the note that Poolside may learn from prompts) or Choose another (`jesutobits.chooseModel`); and Cautious / Balanced / Autonomous | The key goes to SecretStorage and the popup only learns whether one is stored (`jesutobits.hasApiKey`); the free model sets `providers.openrouter.defaultModel` and `providers.openrouter.dataCollection: allow`; `jesutobits.agent.defaultPolicyPreset` |
+| 4. Your first idea | Idea chips and a text box; "Enter my workspace" | The text waits in the agent's message box (`jesutobits.compose`); nothing is sent |
+
+The popup follows the Studio design's two columns (`jesutobits-ide` patch 006): the brand, "Big ideas. Small steps. Your pace." and the step list on the left; "Let's get you settled / n of 4", the page, and Back / dots / the main button on the right.
+
+**Your account** (patch 006): the user's avatar sits at the right of the title bar, their picture or initial with a dot that is green while OpenRouter is connected. It opens the account popup, in the same two columns: Profile (name `jesutobits.profile.name`, a picture of at most 1 MB kept in the extension's global state; both stay on this computer), OpenRouter (Sign in, or the key's label, plan, spend, limit and free-model requests today from `models.testConnection`; Add credits, Manage keys, Sign out), Model & privacy (the model panel and `providers.openrouter.dataCollection`) and How I work (permission level, experience). Jesutobits has no accounts of its own and OpenRouter shares no name or picture.
+
+**Jesutobits: Get Started** shows the popup again; in plain VS Code, where the extension is developed, it opens the walkthrough instead. When the agent cannot start because no model or no valid key is set, the panel's message offers the fix: Open settings (on `jesutobits.providers.openrouter.defaultModel`), or Sign in with OpenRouter / Paste a key instead (also on the panel's "no key" banner).
 
 After onboarding, a dismissible "First steps" checklist appears in the agent panel: ask the agent something, open the preview, try Inspect mode, review a diff.
 
@@ -149,6 +166,12 @@ Branch name and ahead/behind; changed files grouped staged/unstaged/untracked; c
 - `Ctrl+Enter` sends (configurable to Enter). `Ctrl+.` stops. **Pause** (in the turn header) lets the current tool finish, then holds the turn until Resume; the companion shows `paused`.
 - Messages render sanitised Markdown with code blocks (copy, insert into file via agent). Remote images are blocked with a load prompt (SECURITY.md section 8).
 - Sessions list (dropdown): new, rename, archive, export.
+
+Phase 2 (2026-10-26): the agent panel has the session picker with New session, the Agent/Ask switch, the session's model and cost, a Chat tab (user messages, the agent's Markdown, tool rows, approval and question cards inline, the plan, the turn summary) and a Timeline tab with All, Changes and Errors filters. Pause and Resume sit with the live turn's state. The model picker and the API key form are in onboarding step 5 and Settings > Models & providers; agent limits and the default policy are in Settings > Agent & limits, the project's preset in Settings > This project. `Ctrl+.` stops, `Ctrl+L` focuses the composer. File attachments, image attachments, renaming and exporting sessions from the panel, and the dismissible "First steps" checklist arrive later.
+
+Code-OSS fork, Studio design (2026-10-27): the agent panel's tabs are Build (the chat), Activity (the timeline) and Learn. Learn is the Learning Centre: four short lessons (Meet your project, Your first component, Make it feel like you, Build with your co-builder), each with an example and a quick check; a right answer completes the lesson (remembered in the panel's UI state). "Open … in my project" opens the matching file of the open folder (`package.json`, `src/App.tsx`, `src/index.css`) and says so plainly when it does not exist; "Ask my co-builder about this" puts a question in the message box. The palette button in the header opens the theme picker: the six Studio themes (VS Code's `workbench.colorTheme`) and a remix of the current one (accent, canvas, surfaces, text) written to `workbench.colorCustomizations` under that theme only, with a contrast check and Reset to Lavender dusk. Only the workspace changes, never the project.
+
+Layout, as in the design. Left: VS Code's Explorer with the Studio section under the files (New project, Recent projects, Learning Centre, Change the look, the "Big ideas start small" card, Settings & more, the agent's real state and a beginner's tip); VS Code collapses a new Explorer view, so the welcome popup opens it as it closes (in plain VS Code, the extension does on its first run). Middle: the Studio greeting ("See what you're building." with the folder's name, `workbench.jesutobits.greeting`) above the editor, the preview tab opened at startup when a folder is open (resting until Start, `jesutobits.preview.showOnStartup`), and the Learning Centre as its own tab (Jesutobits: Open the Learning Centre); the greeting and the title-bar buttons (Get Started, New Project, Themes) are `jesutobits-ide` patch 004. Right: the agent, with Build and Activity: its view container is contributed to the secondary side bar (`viewsContainers.secondarySidebar`, no patch needed), and `workbench.secondarySideBar.defaultVisibility` defaults to `visible`, so it shows from the first window, with or without a folder. Sending with no folder open says so and offers Open Folder and New Project. The rest of the Studio design maps onto VS Code's own surfaces. The status bar shows the default permission level (shield, then Cautious, Balanced or Autonomous); a click opens "How much should I check with you?" to change `jesutobits.agent.defaultPolicyPreset`. **Jesutobits: New Project…** (also in File > New File… and the Welcome page's New File) asks "Every great thing starts somewhere." for a name, checks it is a valid Windows folder name, offers `Documents\Jesutobits Projects` or another folder, creates the folder and opens it (in a new window when one is already open). **Jesutobits: Change the Look** opens the theme picker. The preview panel follows the design: Start/Stop and Inspect / Exit Inspect, reload and open-in-browser buttons, a browser bar with the real address, resting, starting and failed states in words, a footer with the real status, and the caption "Your app runs only on this computer while you build it." The Activity tab is headed "Every little step." and counts the session's steps; a decided approval reads "Permission given. Thank you!" or "No problem. You're in control."; the turn summary opens with the files changed and lines added. The editor, file tree, Settings and notifications stay VS Code's, styled by the Studio themes.
 
 ### 6.2 Plan checklist
 
@@ -283,7 +306,7 @@ Phase 1 has the palette (commands that cannot run right now are not listed), qui
 
 ## 11. UI copy guidelines
 
-Every visible string lives in `apps/desktop/src/i18n/messages.en.ts` and is read with `t(key, params)` (NFR-020); plurals use `Intl.PluralRules` categories and numbers are formatted for the locale.
+Every visible string lives in `apps/vscode-extension/webview/src/i18n/messages.en.ts` (the fork's popups use VS Code's `localize`) and is read with `t(key, params)` (NFR-020); plurals use `Intl.PluralRules` categories and numbers are formatted for the locale.
 
 - Short, plain sentences. Say what happened, then what the user can do.
 - Name real things: "npm install failed (exit 1)", not "Something went wrong".
