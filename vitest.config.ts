@@ -1,4 +1,7 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+
+// Checks the 2 s startup limit (NFR-002), so it must not compete with other tests for the CPU.
+const STARTUP_TEST = "packages/runtime/test/stdio.test.ts";
 
 export default defineConfig({
   plugins: [
@@ -28,7 +31,13 @@ export default defineConfig({
             "apps/*/webview/src/**/*.test.ts",
             "scripts/**/*.test.mjs",
           ],
+          exclude: [...configDefaults.exclude, STARTUP_TEST],
         },
+      },
+      {
+        // Runs alone, after the other projects have finished.
+        extends: true,
+        test: { name: "startup", include: [STARTUP_TEST], sequence: { groupOrder: 1 } },
       },
       {
         // Agent panel components with Testing Library (TESTING_STRATEGY.md section 2).

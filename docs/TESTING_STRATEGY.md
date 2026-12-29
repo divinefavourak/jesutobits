@@ -8,7 +8,7 @@
 
 1. **No paid model calls in CI.** Every agent behaviour is testable with scripted model streams (NFR-016). Real-model evaluations are a separate, opt-in suite.
 2. **Test at the boundary that owns the behaviour.** Permissions are tested in the broker, not through the UI. Path confinement is tested in `WorkspaceService`, not per tool.
-3. **The runtime is testable without VS Code.** Integration tests spawn the bundled runtime with Node and talk JSON-RPC over pipes, exactly like the Host does (ADR-0003).
+3. **The runtime is testable without VS Code.** Integration tests spawn the bundled runtime with Node and talk JSON-RPC over pipes, exactly like the Host does (ADR-0003). `stdio.test.ts` checks the 2 s startup limit (NFR-002), so it is its own Vitest project (`startup`) that runs after the others: under full-suite load it would measure the machine, not the runtime.
 4. **The webviews are testable without VS Code.** They run in jsdom against `MockHostBridge`, or against a real runtime through a small Node relay.
 5. **Failure paths are first-class.** Every failure listed in section 5 has at least one automated test.
 

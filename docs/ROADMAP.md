@@ -400,7 +400,6 @@ ADR-0015 moves Jesutobits from the Tauri shell to a Code-OSS fork. Phase 2's run
 3. Smaller size: leave the unused Copilot runtime (`@github/copilot-sdk`, about 148 MB installed) out of the fork's builds.
 4. A first run on a real Mac, then code signing (Q7).
 5. The rest of Phases 4 to 6: viewport presets, drafts and undo for visual edits, Stage 1 extension packs.
-6. Known flaky test: `stdio.test.ts`'s 2-second startup check fails under full-suite load on the development machine (it passes alone).
 
 **Record of Phase 0** (2026-10-20), in the order it was planned:
 
