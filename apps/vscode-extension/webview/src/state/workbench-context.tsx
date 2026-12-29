@@ -16,12 +16,40 @@ export interface Workbench {
 /** Builds the stores once, outside React, so StrictMode's double render cannot subscribe twice. */
 export function createWorkbench(bridge: HostBridge): Workbench {
   const projects = createProjectStore(bridge);
-  return {
+  const workbench = {
     bridge,
     projects,
     ui: createUiStore(bridge),
     agent: createAgentStore(bridge, projects),
   };
+  bridge.onCompose(({ text, send }) => {
+    if (send) sendWhenOpen(workbench, text);
+  });
+  return workbench;
+}
+
+/**
+ * Sends a first idea once its project is open. Until then it waits in the message box, where
+ * the UI store put it: visible, never lost, and the user's again as soon as they change it.
+ */
+function sendWhenOpen({ projects, ui, agent }: Workbench, text: string): void {
+  let waiting = true;
+  const attempt = () => {
+    if (!waiting) return;
+    const edited = ui.getState().draft !== text;
+    const open = projects.getState().active !== null && agent.getState().sessions !== null;
+    if (!edited && !open) return;
+    waiting = false;
+    for (const stop of stops) stop();
+    if (edited) return;
+    ui.getState().setDraft("");
+    void agent
+      .getState()
+      .send(text)
+      .then((sent) => sent || ui.getState().compose(text));
+  };
+  const stops = [ui.subscribe(attempt), projects.subscribe(attempt), agent.subscribe(attempt)];
+  attempt();
 }
 
 const WorkbenchContext = createContext<Workbench | null>(null);

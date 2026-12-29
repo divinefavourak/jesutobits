@@ -16,6 +16,12 @@ import type {
 
 export type Unsubscribe = () => void;
 
+export interface ComposeRequest {
+  text: string;
+  /** The user already sent these words (Start building): send them once the project is open. */
+  send: boolean;
+}
+
 /**
  * The agent panel's only way to reach the extension, over `postMessage` (ADR-0015,
  * `packages/protocol/src/webview.ts`). The webview has no other access to files, processes,
@@ -51,7 +57,7 @@ export interface HostBridge {
   /** Fills the agent panel's message box for the user to finish and send. */
   compose(text: string): Promise<void>;
   /** Text the extension asks the agent panel to put in its message box. */
-  onCompose(handler: (text: string) => void): Unsubscribe;
+  onCompose(handler: (request: ComposeRequest) => void): Unsubscribe;
   /** The extension asks the panel to open its theme picker. */
   onOpenLook(handler: () => void): Unsubscribe;
 

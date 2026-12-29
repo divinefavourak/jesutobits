@@ -213,8 +213,17 @@ export const HostToWebviewSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("settings"), settings: AppSettingsSchema }).strict(),
   /** A stored secret was set or removed (never which value): the panel checks again. */
   z.object({ kind: z.literal("secretsChanged") }).strict(),
-  /** Text for the agent panel's message box (`agent.compose`); the user sends it. */
-  z.object({ kind: z.literal("compose"), text: z.string().max(8000) }).strict(),
+  /**
+   * Text for the agent panel's message box (`agent.compose`); the user sends it. `send` is only
+   * for an idea the user already sent by pressing Start building, before its project existed.
+   */
+  z
+    .object({
+      kind: z.literal("compose"),
+      text: z.string().max(8000),
+      send: z.boolean().optional(),
+    })
+    .strict(),
   /** Open the theme picker (Jesutobits: Change the Look). */
   z.object({ kind: z.literal("openLook") }).strict(),
 ]);

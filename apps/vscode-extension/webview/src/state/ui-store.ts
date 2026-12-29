@@ -47,6 +47,6 @@ export function createUiStore(bridge: HostBridge): UiStore {
     .get()
     .then((settings) => !changed && show(settings))
     .catch(() => undefined);
-  bridge.onCompose((text) => store.getState().compose(text));
+  bridge.onCompose(({ text }) => store.getState().compose(text));
   return store;
 }

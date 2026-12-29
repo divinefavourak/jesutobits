@@ -15,7 +15,9 @@ export class AgentViewProvider implements vscode.WebviewViewProvider {
   readonly #current: () => { status: RuntimeStatusUpdate; project: Project | null };
   #view: vscode.WebviewView | undefined;
   /** Text to compose once the view has loaded (it may not have been opened yet). */
-  #pendingCompose: string | undefined;
+  #pendingCompose: { text: string; send: boolean } | undefined;
+  /** The panel has said it listens; a message posted before that is lost. */
+  #ready = false;
   /** The theme picker was asked for before the view loaded. */
   #pendingLook = false;
 
@@ -31,6 +33,7 @@ export class AgentViewProvider implements vscode.WebviewViewProvider {
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.#view = view;
+    this.#ready = false;
     const root = vscode.Uri.joinPath(this.#extensionUri, "dist", "webview");
     view.webview.options = { enableScripts: true, localResourceRoots: [root] };
     view.webview.html = webviewHtml(view.webview, root, {
@@ -44,11 +47,12 @@ export class AgentViewProvider implements vscode.WebviewViewProvider {
         this.post(outcome);
         return;
       }
+      this.#ready = true;
       const { status, project } = this.#current();
       this.post({ kind: "status", update: status });
       this.post({ kind: "project", project });
       if (this.#pendingCompose !== undefined) {
-        this.post({ kind: "compose", text: this.#pendingCompose });
+        this.post({ kind: "compose", ...this.#pendingCompose });
         this.#pendingCompose = undefined;
       }
       if (this.#pendingLook) {
@@ -67,9 +71,10 @@ export class AgentViewProvider implements vscode.WebviewViewProvider {
     else this.#pendingLook = true;
   }
 
-  compose(text: string): void {
-    if (this.#view) this.post({ kind: "compose", text });
-    else this.#pendingCompose = text;
+  /** `send`: the user already sent these words (Start building); the panel sends them on. */
+  compose(text: string, send = false): void {
+    if (this.#view && this.#ready) this.post({ kind: "compose", text, send });
+    else this.#pendingCompose = { text, send };
   }
 
   /** Sends to the panel if it is open; a closed panel catches up on its next "ready". */
