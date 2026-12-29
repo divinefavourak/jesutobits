@@ -278,6 +278,7 @@
           "description": "Where you are starting from, as chosen in the welcome popup."
         },
         "jesutobits.view": {
+          "scope": "application",
           "type": "string",
           "enum": [
             "auto",
