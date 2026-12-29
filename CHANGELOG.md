@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Easier to read.** Secondary text, links and code colours in every theme now meet WCAG AA contrast (4.5:1); the two light themes were well under it. The smallest text is 12 px; it was under 10 px.
+- **Readable changes.** Added and removed lines in approval cards have a soft background instead of a solid one that hid the text.
+- **Keyboard.** Tabs and choices in the agent panel work with the arrow keys.
+
 ## 0.3.0 (2026-10-28): Jesutobits on VS Code, for Windows, Linux and macOS
 
 Jesutobits is now a desktop app built on VS Code (Code-OSS, ADR-0015) instead of its own Tauri shell, so the editor, terminal, Git and extensions are VS Code's. Packages for Windows x64, Linux x64 (`.deb`, `.rpm`, `.tar.gz`) and macOS (Apple Silicon and Intel), unsigned.

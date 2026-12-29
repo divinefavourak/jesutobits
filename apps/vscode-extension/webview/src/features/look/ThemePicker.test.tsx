@@ -5,6 +5,7 @@ import { MockHostBridge } from "../../host-bridge";
 import { createWorkbench, WorkbenchProvider } from "../../state/workbench-context";
 import { paletteNamed, readableText, remixOf } from "../../themes/studio-palettes";
 import { ThemePicker } from "./ThemePicker";
+import { expectAccessible } from "../../test/axe";
 
 // Colours come from the Studio palettes (no colour literals in features/).
 const LAVENDER = paletteNamed("Lavender dusk")!;
@@ -105,5 +106,11 @@ describe("ThemePicker", () => {
     expect((screen.getByLabelText("Custom Canvas colour") as HTMLInputElement).value).toBe(
       MATCHA.bg,
     );
+  });
+
+  it("has no accessibility violations (NFR-011)", async () => {
+    setup();
+    await screen.findByLabelText("Custom Accent colour");
+    await expectAccessible();
   });
 });

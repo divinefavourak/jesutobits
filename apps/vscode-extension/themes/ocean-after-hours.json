@@ -6,7 +6,7 @@
   "colors": {
     "foreground": "#ecf2fc",
     "descriptionForeground": "#a3acb8",
-    "disabledForeground": "#6f7987",
+    "disabledForeground": "#77808e",
     "errorForeground": "#f0a2a8",
     "focusBorder": "#91c9ee",
     "widget.border": "#ecf2fc1a",
@@ -27,6 +27,9 @@
     "input.foreground": "#ecf2fc",
     "input.border": "#ecf2fc1a",
     "input.placeholderForeground": "#a3acb8",
+    "inputValidation.warningBackground": "#352a05",
+    "inputValidation.errorBackground": "#4a1d20",
+    "inputValidation.infoBackground": "#063b49",
     "inputOption.activeBorder": "#91c9ee",
     "dropdown.background": "#2b3747",
     "dropdown.border": "#ecf2fc1a",
@@ -105,6 +108,8 @@
     "gitDecoration.addedResourceForeground": "#bad599",
     "gitDecoration.modifiedResourceForeground": "#e2ca95",
     "gitDecoration.deletedResourceForeground": "#e4b5be",
+    "diffEditor.insertedLineBackground": "#bad59929",
+    "diffEditor.removedLineBackground": "#e4b5be29",
     "testing.iconPassed": "#bad599",
     "editorWarning.foreground": "#e2ca95",
     "editorInfo.foreground": "#91c9ee"
@@ -112,7 +117,7 @@
   "tokenColors": [
     {
       "scope": ["comment", "punctuation.definition.comment"],
-      "settings": { "foreground": "#899b78", "fontStyle": "italic" }
+      "settings": { "foreground": "#9bab90", "fontStyle": "italic" }
     },
     {
       "scope": ["keyword", "storage", "storage.type", "keyword.operator.new"],

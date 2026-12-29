@@ -31,7 +31,7 @@
 | Extension validation | Every rule in EXTENSION_SYSTEM.md section 7 with a malformed fixture package | Vitest | Every PR |
 | Extension permissions | Stage 1: kinds cannot request permissions; Host serves only manifest files. Stage 2 (later): broker denies ungranted calls from sandboxed iframes | Vitest; Playwright for Stage 2 | Every PR |
 | Companion | Controller state tables, truthfulness property test, reduced motion | Vitest (+ fast-check), Playwright | Every PR |
-| Workbench components | Panels, approval cards, inspector forms, timeline virtualisation, accessibility (axe) | Vitest + Testing Library, `@axe-core/playwright` | Every PR |
+| Workbench components | Panels, approval cards, inspector forms, timeline virtualisation, accessibility (axe on the agent panel, approval card, preview, Studio sidebar and theme picker; theme contrast) | Vitest + Testing Library, `axe-core` (`webview/src/test/axe.ts`) | Every PR |
 | Workbench E2E (browser) | User journeys J-01 to J-15 against `MockHostBridge` + real runtime + `ScriptedProvider` | Playwright | Every PR (smoke subset), nightly (full) |
 | Desktop integration | The installed app (a `jesutobits-ide` build) on an isolated `--user-data-dir`: startup, runtime handshake, the welcome and account popups, sign-in, the preview strategies | Hand-run live checks over the Chrome DevTools Protocol (`--remote-debugging-port`) today; `@vscode/test-electron` suites planned (ROADMAP section 5). The Tauri app's `scripts/spikes/` are history | Milestones and releases |
 | Packaging | Installer builds, installs silently, launches, runtime ready, sidecars present with expected hashes, uninstalls cleanly | Scripted on CI runners | Release candidates |

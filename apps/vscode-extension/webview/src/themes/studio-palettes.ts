@@ -59,7 +59,7 @@ export const STUDIO_PALETTES: readonly StudioPalette[] = [
     bg: "#eeebf4",
     panel: "#faf8fd",
     text: "#332b40",
-    accent: "#7652af",
+    accent: "#714fa8",
     light: true,
   },
   {
@@ -68,7 +68,7 @@ export const STUDIO_PALETTES: readonly StudioPalette[] = [
     bg: "#eeefe7",
     panel: "#fafbf5",
     text: "#303c2b",
-    accent: "#537638",
+    accent: "#4c6b33",
     light: true,
   },
 ];

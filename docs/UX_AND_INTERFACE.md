@@ -298,9 +298,9 @@ Phase 1 has the palette (commands that cannot run right now are not listed), qui
 
 ## 10. Accessibility (NFR-011)
 
-- **Keyboard:** logical focus order per dock; `F6` cycles docks; tree view uses `role="tree"` with arrow navigation; tabs use `role="tablist"`; splitters are focusable.
+- **Keyboard:** logical focus order per dock; `F6` cycles docks; tree view uses `role="tree"` with arrow navigation; tabs use `role="tablist"` and choices `role="radiogroup"`, each one Tab stop with arrow keys, Home and End inside (`ui/roving.ts`); splitters are focusable.
 - **Screen readers:** every icon button has a label; timeline rows have text summaries; the agent state and important events go to a polite live region (configurable); approval cards are `role="alertdialog"` without stealing focus from text input.
-- **Visual:** WCAG 2.2 AA contrast in built-in themes; High Contrast theme; focus ring from `color.focus` token, never removed; UI scale setting; colour never the only signal (icons and words accompany risk and status colours).
+- **Visual:** WCAG 2.2 AA contrast in built-in themes, for text on every background the panels use (`themes/themes.test.ts`); no text under 12 px; icon buttons at least 24 x 24 px; High Contrast theme; focus ring from `color.focus` token, never removed; UI scale setting; colour never the only signal (icons and words accompany risk and status colours).
 - **Motion:** OS reduced motion and the app setting disable non-essential animation, companion motion and preview highlight transitions.
 - **Inspect mode:** fully keyboard operable (VISUAL_EDITING.md section 5.2).
 

@@ -79,7 +79,7 @@ export function Companion() {
       <span
         role="status"
         aria-live="polite"
-        className={`truncate rounded-full px-2 py-0.5 text-[11px] ${chip}`}
+        className={`truncate rounded-full px-2 py-0.5 text-xs ${chip}`}
       >
         {t(`companion.${state}`)}
       </span>
