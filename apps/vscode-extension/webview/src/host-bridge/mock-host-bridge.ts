@@ -18,7 +18,7 @@ import {
   type WorkbenchMethod,
 } from "@jesutobits/protocol";
 import { Listeners } from "./listeners";
-import type { HostBridge, Unsubscribe } from "./types";
+import type { ComposeRequest, HostBridge, Unsubscribe } from "./types";
 
 type Handler<M extends WorkbenchMethod> = (
   params: MethodParams<M>,
@@ -124,13 +124,13 @@ export class MockHostBridge implements HostBridge {
   }
 
   readonly composed: string[] = [];
-  private readonly composeRequests = new Listeners<string>(false);
+  private readonly composeRequests = new Listeners<ComposeRequest>(false);
 
   async compose(text: string): Promise<void> {
     this.composed.push(text);
   }
 
-  onCompose(handler: (text: string) => void): Unsubscribe {
+  onCompose(handler: (request: ComposeRequest) => void): Unsubscribe {
     return this.composeRequests.add(handler);
   }
 
@@ -146,8 +146,8 @@ export class MockHostBridge implements HostBridge {
   }
 
   /** The extension asks this panel to compose `text`. */
-  requestCompose(text: string): void {
-    this.composeRequests.emit(text);
+  requestCompose(text: string, send = false): void {
+    this.composeRequests.emit({ text, send });
   }
 
   /** The workspace's look, as the extension keeps it: one remix per theme, like VS Code. */

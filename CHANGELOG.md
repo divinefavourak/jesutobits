@@ -4,6 +4,8 @@
 
 - **A simple view for people new to coding.** If you said you are just getting started or finding your feet, the agent panel uses plain words, folds its steps into one line and ends with See it and Undo. Everything is still there under Details, and one button switches views. Permissions are the same in both.
 - **The agent talks at your level**, and now runs your project's own checks after a change instead of saying it cannot.
+- **Your first idea reaches your first project.** Jesutobits can name a project after your idea, create it and carry the idea into its window. Before, opening the new folder reloaded the window and the idea was gone.
+- **New Project asks one question**, the name. It shows where the project is saved, with a button to choose another folder.
 - **Clearer approvals.** The card asks a plain question ("Can I change this file?"), says what a yes means, and still shows the exact command or files. The answers are Yes; Yes, and don't ask again for this; and No.
 - **A smoother chat.** Your message shows the moment you send it. The chat follows new text only while you are at the end, with Jump to latest when you are not. In the simple view, Enter sends.
 - **A preview that explains itself.** It says how far a start is, explains common failures in plain words and can hand the problem to your co-builder.

@@ -305,18 +305,23 @@ describe("WebviewHostBridge", () => {
 
   it("asks for compose and passes compose messages to subscribers", () => {
     const { bridge, deliver, posted } = setup();
-    const texts: string[] = [];
-    bridge.onCompose((text) => texts.push(text));
+    const requests: unknown[] = [];
+    bridge.onCompose((request) => requests.push(request));
 
     void bridge.compose("About the <h1>: ");
     deliver({ kind: "compose", text: "About the <p>: " });
+    deliver({ kind: "compose", text: "A quiz", send: true });
 
     expect(posted.at(-1)).toMatchObject({
       kind: "host",
       op: "agent.compose",
       params: { text: "About the <h1>: " },
     });
-    expect(texts).toEqual(["About the <p>: "]);
+    // Only the extension can say an idea was already sent; the default never sends.
+    expect(requests).toEqual([
+      { text: "About the <p>: ", send: false },
+      { text: "A quiz", send: true },
+    ]);
   });
 
   it("ignores messages it cannot read", async () => {

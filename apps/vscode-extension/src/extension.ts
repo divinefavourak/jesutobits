@@ -20,6 +20,7 @@ import {
   type UiState,
 } from "@jesutobits/protocol";
 import * as vscode from "vscode";
+import { FirstIdeas } from "./host/first-idea.js";
 import { readRemix, withRemix } from "./host/look.js";
 import { SignInCancelled, signInWithOpenRouter } from "./host/openrouter-auth.js";
 import {
@@ -39,7 +40,7 @@ import { RuntimeSupervisor } from "./runtime/supervisor.js";
 import { AGENT_VIEW_ID, AgentViewProvider } from "./vscode/agent-view.js";
 import { PreviewPanel } from "./vscode/preview-panel.js";
 import { LearningPanel } from "./vscode/learning-panel.js";
-import { registerPresetStatus } from "./vscode/studio-commands.js";
+import { registerNewProject, registerPresetStatus } from "./vscode/studio-commands.js";
 import { STUDIO_VIEW_ID, StudioViewProvider } from "./vscode/studio-view.js";
 
 /** globalState key for the panel's remembered state (active session per project). */
@@ -279,6 +280,23 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   };
 
+  /**
+   * This window was opened by "Start building": pick up the idea it was opened for. Pressing
+   * that button was sending it, so it goes out when a key and a model are there; otherwise it
+   * waits in the message box, under the panel's offer to connect.
+   */
+  const continueFirstIdea = async () => {
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.toString();
+    const idea = folder === undefined ? undefined : await ideas.take(folder);
+    if (idea === undefined) return;
+    const send =
+      vscode.workspace.isTrusted &&
+      currentSettings().providers.openrouter.defaultModel !== null &&
+      (await services.secrets.exists(openRouterRef()));
+    panel.compose(idea, send);
+    await vscode.commands.executeCommand(`${AGENT_VIEW_ID}.focus`);
+  };
+
   const status = vscode.window.createStatusBarItem(
     "jesutobits.runtime",
     vscode.StatusBarAlignment.Left,
@@ -286,6 +304,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   status.name = "Jesutobits Runtime";
   registerPresetStatus(context);
+  const ideas = new FirstIdeas(context.globalState);
   context.subscriptions.push(
     output,
     status,
@@ -408,6 +427,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ? services.compose(text.slice(0, 8000))
         : vscode.commands.executeCommand(`${AGENT_VIEW_ID}.focus`),
     ),
+    ...registerNewProject(ideas),
     vscode.commands.registerCommand("jesutobits.openPreview", startPreview),
     vscode.commands.registerCommand("jesutobits.switchView", async () => {
       await vscode.workspace
@@ -441,6 +461,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidGrantWorkspaceTrust(() => void openProject(call)),
   );
   runtime.start();
+  void continueFirstIdea();
   void updateAccountContext();
   void updateViewContext();
   // The Studio's middle column: with a folder open, the preview tab is there from the start,

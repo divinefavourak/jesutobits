@@ -91,7 +91,7 @@ export function AgentPanel() {
       <AgentHeader />
       {hasKey === false && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-warning-subtle px-3 py-2">
-          <span className="flex-1">{t("agent.key.missing")}</span>
+          <span className="min-w-44 flex-1">{t("agent.key.missing")}</span>
           <ConnectButtons />
         </div>
       )}

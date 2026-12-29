@@ -22,7 +22,7 @@ import {
   type WorkbenchMethod,
 } from "@jesutobits/protocol";
 import { Listeners } from "./listeners";
-import type { HostBridge, Unsubscribe } from "./types";
+import type { ComposeRequest, HostBridge, Unsubscribe } from "./types";
 
 /** What `acquireVsCodeApi()` returns; the only channel out of the webview. */
 export interface VsCodeApi {
@@ -48,7 +48,7 @@ export class WebviewHostBridge implements HostBridge {
   readonly #projects = new Listeners<Project | null>(true);
   readonly #settings = new Listeners<AppSettings>(false);
   readonly #secretsChanged = new Listeners<void>(false);
-  readonly #compose = new Listeners<string>(false);
+  readonly #compose = new Listeners<ComposeRequest>(false);
   readonly #openLook = new Listeners<void>(false);
   #nextId = 1;
 
@@ -126,7 +126,7 @@ export class WebviewHostBridge implements HostBridge {
         this.#openLook.emit();
         return;
       case "compose":
-        this.#compose.emit(message.text);
+        this.#compose.emit({ text: message.text, send: message.send ?? false });
     }
   }
 
@@ -174,7 +174,7 @@ export class WebviewHostBridge implements HostBridge {
     await this.#host("agent.compose", { text });
   }
 
-  onCompose(handler: (text: string) => void): Unsubscribe {
+  onCompose(handler: (request: ComposeRequest) => void): Unsubscribe {
     return this.#compose.add(handler);
   }
 
