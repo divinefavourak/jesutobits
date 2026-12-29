@@ -265,6 +265,8 @@ export const en = {
 
   "files.count": { one: "{count} file", other: "{count} files" },
 
+  "agent.sending": "Sending…",
+  "agent.jumpToLatest": "Jump to latest",
   "agent.empty":
     "Ask the agent to change something in this project. It reads and edits files through tools, and every step shows here.",
   "agent.loading": "Loading the conversation…",
@@ -333,7 +335,26 @@ export const en = {
   "plan.status.done": "Done",
   "plan.status.skipped": "Skipped",
 
-  "approval.title": "A small permission check",
+  // The question and its meaning come from the action's kind, never from the model.
+  "approval.ask.read": { one: "Can I read this file?", other: "Can I read these files?" },
+  "approval.ask.secrets": "Can I read a file that may hold passwords or keys?",
+  "approval.ask.write": { one: "Can I change this file?", other: "Can I change these files?" },
+  "approval.ask.delete": { one: "Can I delete this file?", other: "Can I delete these files?" },
+  "approval.ask.move": "Can I move this file?",
+  "approval.ask.install": "Can I install packages for your app?",
+  "approval.ask.command": "Can I run this command?",
+  "approval.ask.commit": "Can I save this version of your project?",
+  "approval.means.read": "What I read is sent to the AI service.",
+  "approval.means.secrets":
+    "What I read is sent to the AI service. You can hide the values and share only the names.",
+  "approval.means.write": "You can undo this afterwards.",
+  "approval.means.delete": "It will no longer be in your project.",
+  "approval.means.move": "It gets a new place or name.",
+  "approval.means.install":
+    "Packages are code other people wrote. This downloads them, and they may run while they install.",
+  "approval.means.command":
+    "It runs on your computer. A command can change files and use the internet.",
+  "approval.means.commit": "It records these files in the project's Git history.",
   "approval.risk.read": "Reads files",
   "approval.risk.sensitive_read": "May contain secrets",
   "approval.risk.write": "Changes files",
@@ -351,14 +372,14 @@ export const en = {
   "approval.action.git": "Commit {paths}",
   "approval.explanation": "Agent's explanation",
   "approval.changes": "Changes",
-  "approval.rule": "Rule: {rule}",
-  "approval.allowOnce": "Looks good, allow once",
-  "approval.allowSession": "Allow for this session",
-  "approval.allowRedacted": "Share with values hidden",
-  "approval.deny": "Not right now",
-  "approval.denyWithMessage": "Deny with message…",
+  "approval.rule": "\u201cDon't ask again\u201d covers, in this chat only: {rule}",
+  "approval.allowOnce": "Yes",
+  "approval.allowSession": "Yes, and don't ask again for this",
+  "approval.allowRedacted": "Yes, but hide the values",
+  "approval.deny": "No",
+  "approval.denyWithMessage": "No, and say why…",
   "approval.message": "Message for the agent",
-  "approval.sendDenial": "Deny and send",
+  "approval.sendDenial": "No, and send this",
   "approval.cancel": "Cancel",
   "studio.decision.allowed": "Permission given. Thank you!",
   "studio.decision.denied": "No problem. You're in control.",
@@ -474,8 +495,23 @@ export const en = {
   "preview.inspectHint":
     "Click an element in the app to see where it comes from and edit its classes.",
   "preview.stopped": "The preview is not running. Start it to see your app here.",
-  "preview.starting": "Starting the dev server…",
+  "preview.stage.launching": "Starting your app…",
+  "preview.stage.waiting": "Your app has started. Waiting for its page…",
   "preview.failed": "The preview could not start: {detail}",
+  "preview.problem.not_installed":
+    "The packages your app needs are not installed yet. Your co-builder can install them.",
+  "preview.problem.missing_program": "Your app needs {program}, which is not on this computer.",
+  "preview.problem.missing_node":
+    "Your app needs Node.js, which is not on this computer. Install it from nodejs.org, then restart Jesutobits.",
+  "preview.problem.port_busy":
+    "Another program is using the address your app wants. It may be your app, still running somewhere else. Close that one and start again.",
+  "preview.problem.no_start":
+    "I do not know how to start this project yet. Your co-builder can set that up.",
+  "preview.tryAgain": "Try again",
+  "preview.askFix": "Ask my co-builder to fix it",
+  "preview.askFixText":
+    "My app did not start in the preview. {problem} Please find out why and fix it.",
+  "preview.details": "Details",
   "preview.genericNote": "Visual editing is off for this project: {reason}",
   "preview.log": "Dev server output",
   "preview.noProject": "Open a folder to preview it.",
@@ -674,6 +710,7 @@ export const en = {
   "steps.seeIt": "See it",
 
   // Plain-words variants for the simple view (ADR-0016), found by plain().
+  "simple.studio.sendHint": "Enter to send, Shift+Enter for a new line",
   "simple.agent.session.label": "Earlier chats",
   "simple.agent.session.new": "New chat",
   "simple.agent.key.missing": "Connect your co-builder to an AI service so it can start.",

@@ -1,5 +1,10 @@
-import type { PreviewStatus } from "@jesutobits/protocol";
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  AppSettingsSchema,
+  ErrorCodes,
+  JesutobitsError,
+  type PreviewStatus,
+} from "@jesutobits/protocol";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { MockHostBridge } from "../host-bridge";
@@ -65,6 +70,50 @@ describe("PreviewApp", () => {
       await screen.findByRole("heading", { name: "The preview could not start" }),
     ).toBeTruthy();
     expect(screen.getByText(/No dev script in package.json/)).toBeTruthy();
+  });
+
+  it("says how far a start really is", async () => {
+    setup({ ...STOPPED, state: "starting", stage: "waiting" });
+    expect(await screen.findByText("Your app has started. Waiting for its page…")).toBeTruthy();
+  });
+
+  it("explains a known failure in plain words and hands it to the co-builder", async () => {
+    const { bridge } = setup({
+      ...STOPPED,
+      state: "failed",
+      problem: "not_installed",
+      detail: "The dev server stopped (exit code 1).",
+      log: ["sh: vite: not found"],
+    });
+    expect(await screen.findByText(/packages your app needs are not installed yet/)).toBeTruthy();
+    expect(screen.getByText("The dev server stopped (exit code 1).")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Ask my co-builder to fix it" }));
+    await waitFor(() => expect(bridge.composed).toHaveLength(1));
+    expect(bridge.composed[0]).toContain("not installed yet");
+    await expectAccessible();
+  });
+
+  it("names the program that is missing", async () => {
+    setup({ ...STOPPED, state: "failed", problem: "missing_program", command: "python app.py" });
+    expect(await screen.findByText(/Your app needs python/)).toBeTruthy();
+  });
+
+  it("offers help when nothing says how the project starts", async () => {
+    const { bridge } = setup(STOPPED);
+    bridge.handle("preview.start", () => {
+      throw new JesutobitsError(ErrorCodes.previewUnavailable, "No start script");
+    });
+    await userEvent.click(await screen.findByRole("button", { name: /Start preview/ }));
+    expect(await screen.findByText(/do not know how to start this project/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Ask my co-builder to fix it" })).toBeTruthy();
+  });
+
+  it("keeps the start command out of the simple view until a start fails", async () => {
+    const { bridge } = setup(STOPPED);
+    expect(await screen.findByText("Start it another way")).toBeTruthy();
+    act(() => bridge.changeSettings(AppSettingsSchema.parse({ view: "simple" })));
+    expect(screen.queryByText("Start it another way")).toBeNull();
   });
 
   it("starts a project with the command the user types, split into argv", async () => {

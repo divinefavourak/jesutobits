@@ -1,5 +1,10 @@
 import { join } from "node:path";
-import { ErrorCodes, JesutobitsError, type PreviewStatus } from "@jesutobits/protocol";
+import {
+  ErrorCodes,
+  JesutobitsError,
+  type PreviewProblem,
+  type PreviewStatus,
+} from "@jesutobits/protocol";
 import type { Logger } from "@jesutobits/shared";
 import { isSecretPatternFile } from "../permissions/secret-patterns.js";
 import {
@@ -23,6 +28,11 @@ const URL_IN_OUTPUT = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):
 /** "Listening on port 3000", as many backends say it instead. */
 const PORT_IN_OUTPUT =
   /\b(?:listening|running|started|serving|server)\b.*\bport\s*:?\s*(\d{2,5})\b/i;
+/** A server that could not take its port, as Node, Vite, Python and Go say it. */
+const PORT_BUSY = /EADDRINUSE|address already in use|port \d+ is (?:already )?in use/i;
+/** A tool or package that is not there: with no node_modules, the project was never installed. */
+const NOT_THERE =
+  /cannot find (?:module|package)|ERR_MODULE_NOT_FOUND|not found|is not recognized as|ENOENT/i;
 /** A program that printed no address by then is shown as its output instead. */
 const QUIET_AFTER_MS = 12_000;
 
@@ -56,6 +66,8 @@ interface Running {
   status: PreviewStatus;
   ready: Promise<PreviewStatus>;
   stopping: boolean;
+  /** The project has packages to install and no node_modules (checked before starting). */
+  uninstalled: boolean;
 }
 
 /** What `start` runs: a folder to serve, or a program. `label` is shown as `command`. */
@@ -127,6 +139,7 @@ export class PreviewManager {
       server: undefined,
       status: {
         state: "starting",
+        stage: "launching",
         strategy: plan.strategy,
         command: plan.label,
         url: null,
@@ -135,6 +148,9 @@ export class PreviewManager {
       },
       ready: Promise.resolve(STOPPED),
       stopping: false,
+      uninstalled:
+        (plan.strategy === "vite-react" || plan.strategy === "generic") &&
+        !(await hasNodeModules(project.workspace)),
     };
     this.running = running;
     this.publish(running);
@@ -152,7 +168,11 @@ export class PreviewManager {
         } catch (error) {
           return this.fail(running, error instanceof Error ? error.message : String(error));
         }
-        running.status = { ...running.status, state: "ready", url: running.server.url };
+        running.status = {
+          ...started(running.status),
+          state: "ready",
+          url: running.server.url,
+        };
         this.publish(running);
         this.options.log.info("preview ready", { url: running.server.url, strategy: "static" });
         return running.status;
@@ -205,7 +225,13 @@ export class PreviewManager {
           onLine,
         });
       } catch (error) {
-        return this.fail(running, error instanceof Error ? error.message : String(error));
+        return this.fail(
+          running,
+          error instanceof Error ? error.message : String(error),
+          error instanceof JesutobitsError && error.code === ErrorCodes.processNotFound
+            ? "missing_program"
+            : undefined,
+        );
       }
       void running.handle.exited.then((code) => {
         if (running.stopping || this.running !== running) return;
@@ -231,7 +257,7 @@ export class PreviewManager {
             `The dev server did not report an address within ${READY_TIMEOUT_MS / 1000} s.`,
           );
         }
-        running.status = { ...running.status, state: "running" };
+        running.status = { ...started(running.status), state: "running" };
         this.publish(running);
         // A server that prints its address later still becomes a page.
         void urlAnnounced.then((url) => this.whenAnswering(running, url));
@@ -291,6 +317,10 @@ export class PreviewManager {
 
   /** The program announced an address: show it once it answers. */
   private async whenAnswering(running: Running, url: string): Promise<PreviewStatus> {
+    if (running.status.state === "starting" && this.running === running && !running.stopping) {
+      running.status = { ...running.status, stage: "waiting" };
+      this.publish(running);
+    }
     try {
       await waitForHttp(url, READY_TIMEOUT_MS);
     } catch (error) {
@@ -299,7 +329,7 @@ export class PreviewManager {
       return this.fail(running, error instanceof Error ? error.message : String(error));
     }
     if (this.running !== running || running.stopping) return running.status;
-    running.status = { ...running.status, state: "ready", url };
+    running.status = { ...started(running.status), state: "ready", url };
     this.publish(running);
     this.options.log.info("preview ready", { url, strategy: running.status.strategy });
     return running.status;
@@ -349,9 +379,13 @@ export class PreviewManager {
     }
   }
 
-  private fail(running: Running, detail: string): PreviewStatus {
+  private fail(running: Running, detail: string, known?: PreviewProblem): PreviewStatus {
+    // The first failure says why; the exit that follows it does not.
+    if (running.status.state === "failed") return running.status;
+    const problem = known ?? problemIn(running, detail);
     running.status = {
-      ...running.status,
+      ...started(running.status),
+      ...(problem && { problem }),
       state: "failed",
       url: null,
       detail: this.options.mask(detail),
@@ -363,6 +397,33 @@ export class PreviewManager {
 
   private publish(running: Running): void {
     this.options.emit(running.status);
+  }
+}
+
+/** A status that is no longer starting: its stage is over. */
+function started(status: PreviewStatus): PreviewStatus {
+  const { stage: _stage, ...rest } = status;
+  return rest;
+}
+
+/** Why a start failed, when its output says so plainly; undefined rather than a guess. */
+function problemIn(running: Running, detail: string): PreviewProblem | undefined {
+  // Only while starting: a running program's output may mention these words for its own reasons.
+  if (running.status.state !== "starting") return undefined;
+  const output = [...running.status.log, detail].join("\n");
+  if (PORT_BUSY.test(output)) return "port_busy";
+  if (running.uninstalled && (NOT_THERE.test(output) || output.includes("is not installed"))) {
+    return "not_installed";
+  }
+  return undefined;
+}
+
+async function hasNodeModules(workspace: WorkspaceService): Promise<boolean> {
+  try {
+    await workspace.stat("node_modules");
+    return true;
+  } catch {
+    return false;
   }
 }
 

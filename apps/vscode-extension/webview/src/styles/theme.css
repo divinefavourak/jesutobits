@@ -56,3 +56,14 @@
   /* One spacing step is the theme's unit (density x space.scale), so p-2 = 2 units. */
   --spacing: var(--jesutobits-space-1);
 }
+
+/*
+ * Motion (UX_AND_INTERFACE.md section 10): three lengths and one curve that overshoots a
+ * little, like a spring. Only transform and opacity move, so nothing is laid out again.
+ */
+:root {
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-slow: 260ms;
+  --motion-spring: cubic-bezier(0.05, 0.9, 0.1, 1.05);
+}

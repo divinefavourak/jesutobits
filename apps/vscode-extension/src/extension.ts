@@ -433,7 +433,9 @@ export function activate(context: vscode.ExtensionContext): void {
       runtime.call("runtime.configure", currentConfig()).catch((error: unknown) => {
         log("warn", `the runtime did not take the settings: ${String(error)}`);
       });
-      panel.post({ kind: "settings", settings: currentSettings() });
+      const settings = currentSettings();
+      panel.post({ kind: "settings", settings });
+      preview.post({ kind: "settings", settings });
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => void openProject(call)),
     vscode.workspace.onDidGrantWorkspaceTrust(() => void openProject(call)),

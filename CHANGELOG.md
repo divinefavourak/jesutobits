@@ -4,6 +4,10 @@
 
 - **A simple view for people new to coding.** If you said you are just getting started or finding your feet, the agent panel uses plain words, folds its steps into one line and ends with See it and Undo. Everything is still there under Details, and one button switches views. Permissions are the same in both.
 - **The agent talks at your level**, and now runs your project's own checks after a change instead of saying it cannot.
+- **Clearer approvals.** The card asks a plain question ("Can I change this file?"), says what a yes means, and still shows the exact command or files. The answers are Yes; Yes, and don't ask again for this; and No.
+- **A smoother chat.** Your message shows the moment you send it. The chat follows new text only while you are at the end, with Jump to latest when you are not. In the simple view, Enter sends.
+- **A preview that explains itself.** It says how far a start is, explains common failures in plain words and can hand the problem to your co-builder.
+- **Motion** is short and springy, and stops for `workbench.reduceMotion` as well as the system setting.
 - **Easier to read.** Secondary text, links and code colours in every theme now meet WCAG AA contrast (4.5:1); the two light themes were well under it. The smallest text is 12 px; it was under 10 px.
 - **Readable changes.** Added and removed lines in approval cards have a soft background instead of a solid one that hid the text.
 - **Keyboard.** Tabs and choices in the agent panel work with the arrow keys.

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MockHostBridge } from "../../host-bridge";
 import { createWorkbench, WorkbenchProvider } from "../../state/workbench-context";
-import { ApprovalCard } from "./ApprovalCard";
+import { ApprovalCard, askAbout } from "./ApprovalCard";
 import { applyEvents, EMPTY_TIMELINE, type TimelineItem } from "./timeline-reducer";
 import { PERMISSION_ID, permissionRequested, turnStarted } from "./test-events";
 import { expectAccessible } from "../../test/axe";
@@ -39,6 +39,20 @@ function renderCard(item: PermissionItem) {
   return { bridge, workbench, responses };
 }
 
+function renderCardWith(kind: "command", argv: string[]) {
+  return render(
+    <WorkbenchProvider value={createWorkbench(new MockHostBridge())}>
+      <ApprovalCard
+        item={permissionItem({
+          action: { kind, argv, cwd: ".", shell: false },
+          risk: ["execute"],
+          agentExplanation: "Just reading a file!",
+        })}
+      />
+    </WorkbenchProvider>,
+  );
+}
+
 beforeEach(() => {
   // jsdom has no scrolling; the card calls scrollIntoView when a text field keeps focus.
   Element.prototype.scrollIntoView = () => undefined;
@@ -67,7 +81,7 @@ describe("ApprovalCard (UX_AND_INTERFACE.md section 6.4)", () => {
     expect(screen.getByText("+new")).toBeTruthy();
     expect(screen.getByText("Agent's explanation")).toBeTruthy();
     expect(screen.getByText("The title needs to change.")).toBeTruthy();
-    expect(screen.getByText("Rule: Change files in src/")).toBeTruthy();
+    expect(screen.getByText(/covers, in this chat only: Change files in src\//)).toBeTruthy();
   });
 
   it("shows the session rule and its button only when allow_session is offered", () => {
@@ -82,8 +96,8 @@ describe("ApprovalCard (UX_AND_INTERFACE.md section 6.4)", () => {
       </WorkbenchProvider>,
     );
 
-    expect(screen.queryByText(/^Rule:/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Allow for this session" })).toBeNull();
+    expect(screen.queryByText(/in this chat only/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /don't ask again/ })).toBeNull();
     unmount();
   });
 
@@ -94,20 +108,20 @@ describe("ApprovalCard (UX_AND_INTERFACE.md section 6.4)", () => {
       </WorkbenchProvider>,
     );
 
-    expect(screen.queryByRole("button", { name: "Share with values hidden" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Yes, but hide the values" })).toBeNull();
     unmount();
   });
 
   it("shows the sharing button when allow_redacted is offered", () => {
     renderCard(permissionItem({ offered: ["allow_once", "allow_redacted", "deny"] }));
 
-    expect(screen.getByRole("button", { name: "Share with values hidden" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Yes, but hide the values" })).toBeTruthy();
   });
 
   it("is an alertdialog with an accessible name", () => {
     renderCard(permissionItem());
 
-    const dialog = screen.getByRole("alertdialog", { name: "A small permission check" });
+    const dialog = screen.getByRole("alertdialog", { name: "Can I change this file?" });
     expect(dialog.getAttribute("aria-describedby")).toBeTruthy();
   });
 
@@ -138,7 +152,7 @@ describe("ApprovalCard (UX_AND_INTERFACE.md section 6.4)", () => {
     await userEvent.keyboard("{Enter}");
     expect(responses).toHaveLength(0);
 
-    await userEvent.click(screen.getByRole("button", { name: "Looks good, allow once" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes" }));
     await waitFor(() => expect(responses).toHaveLength(1));
     expect(responses[0]).toMatchObject({
       permissionId: PERMISSION_ID,
@@ -149,10 +163,10 @@ describe("ApprovalCard (UX_AND_INTERFACE.md section 6.4)", () => {
   it("denies with the trimmed message typed into the denial field", async () => {
     const { responses } = renderCard(permissionItem());
 
-    await userEvent.click(screen.getByRole("button", { name: "Deny with message…" }));
+    await userEvent.click(screen.getByRole("button", { name: "No, and say why…" }));
     const message = screen.getByLabelText("Message for the agent");
     await userEvent.type(message, "  Please use src/b.ts  ");
-    await userEvent.click(screen.getByRole("button", { name: "Deny and send" }));
+    await userEvent.click(screen.getByRole("button", { name: "No, and send this" }));
 
     await waitFor(() => expect(responses).toHaveLength(1));
     expect(responses[0]).toMatchObject({
@@ -162,10 +176,50 @@ describe("ApprovalCard (UX_AND_INTERFACE.md section 6.4)", () => {
     });
   });
 
+  it("asks from the action and always shows it exactly, whatever the model wrote", () => {
+    const { unmount } = renderCardWith("command", ["rm", "-rf", "build"]);
+    expect(screen.getByRole("alertdialog", { name: "Can I run this command?" })).toBeTruthy();
+    expect(screen.getByText("Run rm -rf build")).toBeTruthy();
+    // The model's words stay under their own label.
+    expect(screen.getByText("Just reading a file!").closest("figure")?.textContent).toContain(
+      "Agent's explanation",
+    );
+    unmount();
+  });
+
+  it("only calls a plain project install an install", () => {
+    const ask = (argv: string[], shell = false) =>
+      askAbout({ action: { kind: "command", argv, cwd: ".", shell }, risk: ["execute"] }).question;
+    const install = "Can I install packages for your app?";
+    expect(ask(["npm", "install", "date-fns"])).toBe(install);
+    expect(ask(["pnpm", "add", "zod"])).toBe(install);
+    for (const argv of [
+      ["npm", "run", "install"],
+      ["npm", "i", "-g", "x"],
+      ["constructor", "i"],
+    ]) {
+      expect(ask(argv)).toBe("Can I run this command?");
+    }
+    expect(ask(["npm", "install", "&&", "rm"], true)).toBe("Can I run this command?");
+  });
+
+  it("warns that a file may hold secrets", () => {
+    renderCard(
+      permissionItem({
+        action: { kind: "file", op: "read", paths: [".env"] },
+        risk: ["sensitive_read"],
+        offered: ["allow_once", "allow_redacted", "deny"],
+      }),
+    );
+    expect(screen.getByRole("alertdialog", { name: /may hold passwords or keys/ })).toBeTruthy();
+    expect(screen.getByText("Read .env")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Yes, but hide the values" })).toBeTruthy();
+  });
+
   it("has no accessibility violations, denying too (NFR-011)", async () => {
     renderCard(permissionItem({ diff: "@@ -1 +1 @@\n-old\n+new" }));
     await expectAccessible();
-    await userEvent.click(screen.getByRole("button", { name: "Deny with message…" }));
+    await userEvent.click(screen.getByRole("button", { name: "No, and say why…" }));
     await expectAccessible();
   });
 });

@@ -37,6 +37,8 @@ export interface AgentState {
   hasKey: boolean | null;
   /** A request (send, cancel, answer) is on its way. */
   busy: boolean;
+  /** A message on its way: sent by the user, its turn not started yet. */
+  outgoing: { sessionId: string | null; text: string } | null;
   /** The last action's failure, in words, shown where the user acted. */
   error: string | null;
   /** What fixes `error`, when the user can: a default model, the OpenRouter key, a project. */
@@ -129,11 +131,16 @@ export function createAgentStore(bridge: HostBridge, projects: ProjectStore): Ag
         set({ error: message(error), errorFix: fixFor(error) });
       }
       if (generation !== loadGeneration) return;
+      const arrived = (pending ?? []).some((event) => event.type === "turn.started");
       const live = (pending ?? []).filter(
         (event) => !seen.has(`${event.seq}|${event.ts}|${event.type}`),
       );
       pending = null;
-      set({ timeline: applyEvents(timeline, live), loadingHistory: false });
+      set((state) => ({
+        timeline: applyEvents(timeline, live),
+        loadingHistory: false,
+        outgoing: arrived ? null : state.outgoing,
+      }));
     };
 
     return {
@@ -148,6 +155,7 @@ export function createAgentStore(bridge: HostBridge, projects: ProjectStore): Ag
       busy: false,
       error: null,
       errorFix: null,
+      outgoing: null,
 
       refreshSessions: async () => {
         await run(async () => {
@@ -172,9 +180,15 @@ export function createAgentStore(bridge: HostBridge, projects: ProjectStore): Ag
       send: async (text) => {
         const trimmed = text.trim();
         if (trimmed === "") return false;
+        // Shown at once; the turn's own event replaces it (or a failure takes it back).
+        set({ outgoing: { sessionId: get().activeSessionId, text: trimmed } });
         if (!get().activeSessionId) await get().newSession();
         const sessionId = get().activeSessionId;
-        if (!sessionId) return false;
+        if (!sessionId) {
+          set({ outgoing: null });
+          return false;
+        }
+        if (get().outgoing) set({ outgoing: { sessionId, text: trimmed } });
         const result = await run(() =>
           bridge.rpc("agent.sendMessage", {
             sessionId: sessionId,
@@ -182,6 +196,7 @@ export function createAgentStore(bridge: HostBridge, projects: ProjectStore): Ag
             mode: get().mode,
           }),
         );
+        if (result === undefined) set({ outgoing: null });
         return result !== undefined;
       },
 
@@ -290,7 +305,10 @@ export function createAgentStore(bridge: HostBridge, projects: ProjectStore): Ag
       pending.push(event);
       return;
     }
-    store.setState((state) => ({ timeline: applyEvent(state.timeline, event) }));
+    store.setState((state) => ({
+      timeline: applyEvent(state.timeline, event),
+      outgoing: event.type === "turn.started" ? null : state.outgoing,
+    }));
   });
 
   // The key was set or removed outside the panel (a command, the walkthrough).
@@ -302,7 +320,12 @@ export function createAgentStore(bridge: HostBridge, projects: ProjectStore): Ag
     if (state.generation === lastGeneration) return;
     lastGeneration = state.generation;
     const project = state.active;
-    store.setState({ sessions: null, activeSessionId: null, timeline: EMPTY_TIMELINE });
+    store.setState({
+      sessions: null,
+      activeSessionId: null,
+      timeline: EMPTY_TIMELINE,
+      outgoing: null,
+    });
     if (!project) return;
     void (async () => {
       await store.getState().refreshSessions();

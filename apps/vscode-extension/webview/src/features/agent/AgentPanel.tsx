@@ -1,5 +1,14 @@
 import { isFinalTurnState, type TurnMode } from "@jesutobits/protocol";
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { t } from "../../i18n";
 import { useWords } from "../../state/use-words";
 import { useAgent, useUi, useWorkbench } from "../../state/workbench-context";
@@ -10,7 +19,7 @@ import { onRovingKeyDown } from "../../ui/roving";
 import { Buddy, Glyph, JMark } from "../../ui/Studio";
 import { Companion } from "../companion/Companion";
 import { ThemePicker } from "../look/ThemePicker";
-import { ApprovalCard, ResolvedApproval } from "./ApprovalCard";
+import { ApprovalCard, describeAction, ResolvedApproval } from "./ApprovalCard";
 import { ConnectButtons } from "./ProviderSetup";
 import { PlanChecklist, QuestionCard, StepsLine, ToolRow, TurnSummaryCard } from "./TurnParts";
 import { liveTurn, type TimelineItem, type TurnView } from "./timeline-reducer";
@@ -40,6 +49,7 @@ export function AgentPanel() {
   const { agent, bridge } = useWorkbench();
   const tabIds = { chat: useId(), timeline: useId() };
   const panelId = useId();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const closeLook = useCallback(() => setLookOpen(false), []);
   useEffect(() => bridge.onOpenLook(() => setLookOpen(true)), [bridge]);
 
@@ -123,13 +133,14 @@ export function AgentPanel() {
       )}
       <div
         id={panelId}
+        ref={scrollRef}
         tabIndex={0}
         {...(simple
           ? { role: "region", "aria-label": t("agent.tab.chat") }
           : { role: "tabpanel", "aria-labelledby": tabIds[tab] })}
         className="min-h-0 flex-1 overflow-y-auto"
       >
-        {tab === "chat" && <ChatView />}
+        {tab === "chat" && <ChatView scrollRef={scrollRef} />}
         {tab === "timeline" && <TimelineView />}
       </div>
       <Composer />
@@ -224,18 +235,65 @@ function ModeToggle({ mode, onChange }: { mode: TurnMode; onChange: (mode: TurnM
   );
 }
 
-function ChatView() {
-  const timeline = useAgent((state) => state.timeline);
-  const loading = useAgent((state) => state.loadingHistory);
-  const end = useRef<HTMLDivElement>(null);
-  const items = timeline.turns.reduce((count, turn) => count + turn.items.length, 0);
+/** Within this many pixels of the end, someone is reading the newest text. */
+const NEAR_END = 40;
+
+function scrollToEnd(element: HTMLElement | null): void {
+  if (element) element.scrollTop = element.scrollHeight;
+}
+
+/**
+ * Keeps the newest text in sight while the reader is at the end, and leaves them alone once
+ * they scroll up. `away` is true while they are reading further up.
+ */
+function useFollow(scrollRef: RefObject<HTMLDivElement | null>) {
+  const following = useRef(true);
+  const [away, setAway] = useState(false);
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [items, timeline.turns.length]);
+    const element = scrollRef.current;
+    if (!element) return;
+    const onScroll = () => {
+      following.current =
+        element.scrollHeight - element.scrollTop - element.clientHeight <= NEAR_END;
+      setAway(!following.current);
+    };
+    element.addEventListener("scroll", onScroll, { passive: true });
+    return () => element.removeEventListener("scroll", onScroll);
+  }, [scrollRef]);
 
-  if (loading) return <p className="m-0 p-4 text-text-muted">{t("agent.loading")}</p>;
-  if (timeline.turns.length === 0)
+  const toEnd = useCallback(() => {
+    following.current = true;
+    setAway(false);
+    scrollToEnd(scrollRef.current);
+  }, [scrollRef]);
+
+  /** The content changed: stay with it, if the reader was at the end. */
+  const follow = useCallback(() => {
+    if (following.current) scrollToEnd(scrollRef.current);
+  }, [scrollRef]);
+
+  return { away, toEnd, follow };
+}
+
+function ChatView({ scrollRef }: { scrollRef: RefObject<HTMLDivElement | null> }) {
+  const timeline = useAgent((state) => state.timeline);
+  const loading = useAgent((state) => state.loadingHistory);
+  const sessionId = useAgent((state) => state.activeSessionId);
+  const onItsWay = useAgent((state) => state.outgoing);
+  const outgoing =
+    onItsWay && (onItsWay.sessionId === null || onItsWay.sessionId === sessionId)
+      ? onItsWay.text
+      : null;
+  const { away, toEnd, follow } = useFollow(scrollRef);
+  useLayoutEffect(() => follow(), [follow, timeline, loading]);
+
+  // Your own message, or another chat, always starts at its end.
+  useLayoutEffect(() => toEnd(), [toEnd, sessionId, outgoing]);
+
+  if (loading && outgoing === null)
+    return <p className="m-0 p-4 text-text-muted">{t("agent.loading")}</p>;
+  if (timeline.turns.length === 0 && outgoing === null)
     return (
       <div className="studio-in px-5 pt-7 pb-6 text-center">
         <Buddy />
@@ -253,7 +311,36 @@ function ChatView() {
       {timeline.turns.map((turn) => (
         <TurnChat key={turn.turnId} turn={turn} />
       ))}
-      <div ref={end} />
+      {outgoing !== null && (
+        <div className="studio-in flex flex-col gap-2.5">
+          <UserMessage text={outgoing} />
+          <p role="status" className="m-0 text-text-muted">
+            {t("agent.sending")}
+          </p>
+        </div>
+      )}
+      {away && (
+        <button
+          type="button"
+          onClick={() => {
+            toEnd();
+            // The button goes away: keep the keyboard in the chat.
+            scrollRef.current?.focus({ preventScroll: true });
+          }}
+          className="studio-in press sticky bottom-1 flex min-h-7 items-center gap-1.5 self-center rounded-full border border-border-strong bg-surface-raised px-3 py-1 text-xs shadow-md hover:bg-item-hover"
+        >
+          {t("agent.jumpToLatest")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function UserMessage({ text }: { text: string }) {
+  return (
+    <div className="self-end max-w-[90%] rounded-[13px_13px_3px_13px] border border-accent-subtle bg-accent-subtle px-3.5 py-2.5 leading-relaxed">
+      <p className="sr-only">{t("agent.you")}</p>
+      <p className="m-0 whitespace-pre-wrap">{text}</p>
     </div>
   );
 }
@@ -281,10 +368,7 @@ function TurnChat({ turn }: { turn: TurnView }) {
   return (
     <article className="studio-in flex flex-col gap-2.5">
       {turn.userText !== undefined ? (
-        <div className="self-end max-w-[90%] rounded-[13px_13px_3px_13px] border border-accent-subtle bg-accent-subtle px-3.5 py-2.5 leading-relaxed">
-          <p className="sr-only">{t("agent.you")}</p>
-          <p className="m-0 whitespace-pre-wrap">{turn.userText}</p>
-        </div>
+        <UserMessage text={turn.userText} />
       ) : turn.retryOf ? (
         <p className="m-0 text-xs text-text-muted">{t("agent.retryOf")}</p>
       ) : null}
@@ -446,7 +530,7 @@ function TimelineRow({ item }: { item: TimelineItem }) {
     case "permission":
       return (
         <p className="m-0">
-          {t("approval.title")} ·{" "}
+          {describeAction(item.action)} ·{" "}
           {item.decision === null
             ? t("agent.state.awaiting_approval")
             : t(`approval.resolved.${item.decision}`)}
@@ -474,10 +558,13 @@ function itemKey(item: TimelineItem, index: number): string {
   }
 }
 
-/** Ctrl+Enter sends (UX 9); while a turn runs, Send becomes Stop. */
 /** VS Code setting the "Open settings" fix opens on (apps/vscode-extension/package.json). */
 const MODEL_SETTING = "jesutobits.providers.openrouter.defaultModel";
 
+/**
+ * Ctrl+Enter sends (UX 9), and in the simple view plain Enter too, as in any chat app;
+ * Shift+Enter adds a line. While a turn runs, Send becomes Stop.
+ */
 function Composer() {
   const simple = useUi((state) => state.simple);
   const t = useWords();
@@ -497,12 +584,17 @@ function Composer() {
   }, [composerRequest]);
 
   const send = async () => {
-    if (await agent.getState().send(text)) setText("");
+    if (live || busy || text.trim() === "") return;
+    setText("");
+    // Not sent: the words go back in the box, before anything typed since.
+    if (!(await agent.getState().send(text))) ui.getState().compose(text);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+    // An Enter that picks a word in an input method (Japanese, Chinese...) is not a send.
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    if (event.ctrlKey || event.metaKey || (simple && !event.shiftKey)) {
       event.preventDefault();
-      if (!live) void send();
+      void send();
     }
   };
 
@@ -542,7 +634,7 @@ function Composer() {
             key={chip}
             type="button"
             onClick={() => ui.getState().compose(t(`studio.chip.${chip}Prompt`))}
-            className="flex items-center gap-1 rounded-full border border-accent-subtle px-2.5 py-1 text-xs text-text-muted hover:-translate-y-0.5 hover:bg-accent-subtle hover:text-text motion-reduce:hover:translate-y-0"
+            className="flex items-center gap-1 rounded-full border border-accent-subtle px-2.5 py-1 text-xs text-text-muted lift hover:bg-accent-subtle hover:text-text"
           >
             <Glyph name={chip === "explain" ? "book" : "sun"} size={12} />
             {t(`studio.chip.${chip}`)}
@@ -581,7 +673,7 @@ function Composer() {
               title={t("agent.send")}
               disabled={busy || text.trim() === ""}
               onClick={() => void send()}
-              className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              className="press flex h-7 w-7 items-center justify-center rounded-md bg-accent text-text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Glyph name="arrow" size={16} />
             </button>
