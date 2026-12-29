@@ -1,4 +1,5 @@
 import {
+  AppSettingsSchema,
   ErrorCodes,
   JesutobitsError,
   type MethodParams,
@@ -6,7 +7,7 @@ import {
   type RuntimeEventBase,
   type Session,
 } from "@jesutobits/protocol";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockHostBridge } from "../../host-bridge";
@@ -57,10 +58,13 @@ interface PanelOptions {
   history?: RuntimeEventBase[];
   /** False leaves the credential store empty, for the no-key notice. */
   withKey?: boolean;
+  /** The simple view (ADR-0016). */
+  simple?: boolean;
 }
 
 async function setupPanel(options: PanelOptions = {}) {
   const bridge = new MockHostBridge();
+  if (options.simple) bridge.changeSettings(AppSettingsSchema.parse({ view: "simple" }));
   bridge.handle("sessions.list", () => ({ sessions: [SESSION] }));
   bridge.handle("sessions.history", () => ({ events: options.history ?? [], next: null }));
 
@@ -313,5 +317,67 @@ describe("AgentPanel (UX_AND_INTERFACE.md section 6)", () => {
     expect(activity.getAttribute("aria-selected")).toBe("true");
     await userEvent.keyboard("{Home}");
     expect(build.getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("AgentPanel in the simple view (ADR-0016)", () => {
+  it("leaves out the mode switch, model, cost and Activity tab", async () => {
+    await setupPanel({ history: turnWithTools(), simple: true });
+    await waitFor(() => expect(screen.queryByRole("tab")).toBeNull());
+    expect(screen.queryByRole("radiogroup", { name: "Mode" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/openai\/gpt-5|USD|tokens|tool calls/);
+  });
+
+  it("folds the steps into one line of what really happened, with the rows under Details", async () => {
+    await setupPanel({ history: turnWithTools(), simple: true });
+    expect(await screen.findByText("Changed 1 file · 1 step did not work")).toBeTruthy();
+    expect(screen.queryByText("Edited src/a.ts (+2 −1)")).toBeNull();
+
+    const details = screen.getByRole("button", { name: "Details" });
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(details);
+    expect(details.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Edited src/a.ts (+2 −1)")).toBeTruthy();
+    expect(screen.getByText("Tests failed")).toBeTruthy();
+  });
+
+  it("ends with what changed, never as tested without evidence, and offers See it and Undo", async () => {
+    const { bridge } = await setupPanel({
+      history: [
+        turnStarted({ seq: 1 }),
+        turnCompleted({
+          seq: 2,
+          summary: summary({ files: [fileChange()], verification: "unverified" }),
+        }),
+      ],
+      simple: true,
+    });
+    expect(await screen.findByText("I changed 1 file")).toBeTruthy();
+    expect(screen.getByText("Not tested yet")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "See it" }));
+    expect(bridge.navigations).toEqual(["preview"]);
+  });
+
+  it("never leaves someone in Ask mode, which it has no switch for", async () => {
+    const { bridge, workbench } = await setupPanel();
+    act(() => workbench.agent.getState().setMode("ask"));
+    act(() => bridge.changeSettings(AppSettingsSchema.parse({ view: "simple" })));
+    await waitFor(() => expect(workbench.agent.getState().mode).toBe("agent"));
+  });
+
+  it("says when the agent stopped, and offers a restart", async () => {
+    const { bridge } = await setupPanel({ simple: true });
+    expect(screen.queryByRole("alert")).toBeNull();
+    act(() => bridge.setStatus({ status: "failed", detail: "exited" }));
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByRole("button", { name: "Restart" })).toBeTruthy();
+  });
+
+  it("switches views from the panel, and is accessible", async () => {
+    const { bridge } = await setupPanel({ history: turnWithTools(), simple: true });
+    await expectAccessible();
+    await userEvent.click(await screen.findByRole("button", { name: "Show more detail" }));
+    expect(bridge.navigations).toEqual(["view"]);
   });
 });

@@ -16,6 +16,7 @@ describe("runtimeConfig", () => {
     expect(config.settings.agent.defaultPolicyPreset).toBe("balanced");
     expect(config.settings.agent.limits.stepsPerTurn).toBe(40);
     expect(config.settings.privacy.logModelTraffic).toBe(false);
+    expect(config.settings.experience).toBeNull();
   });
 
   it("maps VS Code settings onto the runtime's", () => {
@@ -27,6 +28,7 @@ describe("runtimeConfig", () => {
         "agent.limits.stepsPerTurn": 12,
         "agent.limits.costPerTurnUsd": 2.5,
         "privacy.logModelTraffic": true,
+        experience: "new",
       }),
       [],
     );
@@ -38,6 +40,7 @@ describe("runtimeConfig", () => {
     expect(config.settings.agent.limits.stepsPerTurn).toBe(12);
     expect(config.settings.agent.limits.costPerTurnUsd).toBe(2.5);
     expect(config.settings.privacy.logModelTraffic).toBe(true);
+    expect(config.settings.experience).toBe("new");
     expect(config.settings.agent.limits.toolCallsPerTurn).toBe(150);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, t } from "./index";
+import { formatDateTime, plain, t } from "./index";
 import { en } from "./messages.en";
 
 describe("t", () => {
@@ -39,6 +39,21 @@ describe("t", () => {
         ).toBe(true);
         expect(value, key).toHaveProperty("other");
       }
+    }
+  });
+});
+
+describe("plain (ADR-0016)", () => {
+  it("uses the plain-words variant when there is one, else the usual text", () => {
+    expect(plain("summary.revert")).toBe("Undo");
+    expect(plain("agent.send")).toBe(t("agent.send"));
+  });
+
+  it("has a real message behind every variant, and no developer words", () => {
+    for (const [key, value] of Object.entries(en)) {
+      if (!key.startsWith("simple.")) continue;
+      expect(en, key).toHaveProperty([key.slice("simple.".length)]);
+      expect(JSON.stringify(value), key).not.toMatch(/\b(turn|session|token|tool|runtime|verif)/i);
     }
   });
 });

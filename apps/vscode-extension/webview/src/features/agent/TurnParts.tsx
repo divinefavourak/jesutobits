@@ -2,6 +2,7 @@ import type { PlanItem } from "@jesutobits/protocol";
 import { useId, useState } from "react";
 import { t } from "../../i18n";
 import { useWorkbench } from "../../state/workbench-context";
+import { useWords } from "../../state/use-words";
 import { Badge, type BadgeTone } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { Glyph } from "../../ui/Studio";
@@ -177,6 +178,47 @@ export function ToolRow({ item, expandable = true }: { item: ToolItem; expandabl
   );
 }
 
+/** The plan and questions have their own cards. */
+const SHOWN_ELSEWHERE = new Set<ToolItem["category"]>(["planning", "asking"]);
+
+/** Several tool calls as one line, for the simple view; the rows stay under Details. */
+export function StepsLine({ items }: { items: ToolItem[] }) {
+  const running = items.find((item) => item.status === "running");
+  if (running) {
+    return (
+      <p className="m-0 flex items-center gap-2 text-text-muted">
+        <i
+          aria-hidden="true"
+          className="h-2 w-2 shrink-0 rounded-full bg-accent motion-safe:animate-pulse"
+        />
+        <span className="min-w-0 truncate">{t("steps.running", { action: running.summary })}</span>
+      </p>
+    );
+  }
+  const failed = items.filter((item) => item.status === "failed").length;
+  const worked = items.filter((item) => item.status === "ok");
+  const count = (test: (item: ToolItem) => boolean) => worked.filter(test).length;
+  const read = count((item) => item.category === "reading");
+  const ran = count((item) => item.tool === "run_command");
+  const paths = new Set(worked.flatMap((item) => (item.diff ?? []).map((file) => file.path)));
+  const other = count(
+    (item) =>
+      item.category !== "reading" &&
+      !SHOWN_ELSEWHERE.has(item.category) &&
+      item.tool !== "run_command" &&
+      (item.diff?.length ?? 0) === 0,
+  );
+  const parts = [
+    read > 0 && t("steps.read"),
+    paths.size > 0 && t("steps.changed", { count: paths.size }),
+    ran > 0 && t("steps.ran", { count: ran }),
+    other > 0 && t("steps.other", { count: other }),
+    failed > 0 && t("steps.failed", { count: failed }),
+  ].filter((part) => part !== false);
+  if (parts.length === 0) return null;
+  return <p className="m-0 text-text-muted">{parts.join(" · ")}</p>;
+}
+
 const LABEL_TONE: Record<string, BadgeTone> = {
   verified: "success",
   partially_verified: "warning",
@@ -188,9 +230,10 @@ const LABEL_TONE: Record<string, BadgeTone> = {
 /**
  * The harness-built summary (AGENT_HARNESS.md section 7.4, UX 6.5): what changed, the
  * verification label, cost, and Revert turn. Never "Done" for changed files without the
- * label beside it.
+ * label beside it. `brief` (the simple view) leaves out the file list and the usage numbers.
  */
-export function TurnSummaryCard({ turn }: { turn: TurnView }) {
+export function TurnSummaryCard({ turn, brief = false }: { turn: TurnView; brief?: boolean }) {
+  const t = useWords();
   const { agent, bridge } = useWorkbench();
   const [outcome, setOutcome] = useState<RevertOutcome | null>(null);
   const [busy, setBusy] = useState(false);
@@ -212,6 +255,9 @@ export function TurnSummaryCard({ turn }: { turn: TurnView }) {
       </section>
     );
   }
+
+  // Nothing to say or do: the reply itself is the whole answer.
+  if (brief && summary.files.length === 0 && turn.state === "completed") return null;
 
   const revert = async (force: string[] = []) => {
     setBusy(true);
@@ -242,7 +288,7 @@ export function TurnSummaryCard({ turn }: { turn: TurnView }) {
             ? t("summary.files", { count: summary.files.length })
             : t("summary.noFiles")}
         </span>
-        {summary.files.length > 0 && (
+        {!brief && summary.files.length > 0 && (
           <span className="text-xs text-success">
             +{summary.files.reduce((sum, file) => sum + file.added, 0)}
           </span>
@@ -253,7 +299,7 @@ export function TurnSummaryCard({ turn }: { turn: TurnView }) {
           </Badge>
         )}
       </div>
-      {summary.files.length > 0 && (
+      {!brief && summary.files.length > 0 && (
         <ul className="m-0 list-none p-0 font-mono text-xs">
           {summary.files.map((file) => (
             <li key={`${file.change}:${file.path}`}>
@@ -285,15 +331,23 @@ export function TurnSummaryCard({ turn }: { turn: TurnView }) {
           {t("summary.hiddenSecrets", { count: summary.hiddenSecrets })}
         </p>
       )}
-      <p className="m-0 text-xs text-text-muted">
-        {t("summary.usage", {
-          steps: summary.steps,
-          calls: summary.toolCalls,
-          tokens: summary.inputTokens + summary.outputTokens,
-          cost: summary.costUsd.toFixed(4),
-        })}
-      </p>
+      {!brief && (
+        <p className="m-0 text-xs text-text-muted">
+          {t("summary.usage", {
+            steps: summary.steps,
+            calls: summary.toolCalls,
+            tokens: summary.inputTokens + summary.outputTokens,
+            cost: summary.costUsd.toFixed(4),
+          })}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
+        {brief && summary.files.length > 0 && (
+          <Button variant="primary" onClick={() => void bridge.navigate("preview")}>
+            <Glyph name="play" size={13} />
+            {t("steps.seeIt")}
+          </Button>
+        )}
         {summary.files.length > 0 && (
           <Button disabled={busy} onClick={() => void revert()}>
             {t("summary.revert")}

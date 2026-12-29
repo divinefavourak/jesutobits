@@ -649,6 +649,7 @@ Assembled by `ContextBuilder` from versioned templates in `packages/runtime/src/
 5. **Verification**: after changing code, run the relevant checks; never claim something works unless a check showed it; report what was not verified.
 6. **Environment block**: OS, shell, project root, package manager, framework, preview status, available checks.
 7. **Workspace mode variant**: Project or General workspace; Restricted mode lists unavailable tools.
+8. **Audience**: how to talk to the user, from their answer in the welcome popup (`experience`, ADR-0016). It changes the words, never the rules above.
 
 Templates are tested with snapshot tests and versioned (`prompt_version` stored on each turn) so behaviour changes are traceable.
 

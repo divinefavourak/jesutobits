@@ -485,6 +485,7 @@ export class AgentTurn {
       ...(projectMap !== undefined && { projectMap }),
       tools: deps.registry.specs({ trusted: deps.project.trusted }),
       mask: (text) => deps.secrets.mask(text),
+      experience: deps.settings.experience,
       providerOptions: deps.settings.providers.openrouter.options as Record<string, unknown>,
     };
   }

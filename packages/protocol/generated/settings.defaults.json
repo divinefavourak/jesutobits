@@ -42,6 +42,8 @@
     "logModelTraffic": false,
     "providerAttributionHeaders": false
   },
+  "experience": null,
+  "view": "full",
   "companion": {
     "skin": "buddy"
   },
