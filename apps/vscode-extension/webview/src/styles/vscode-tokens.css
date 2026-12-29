@@ -10,10 +10,8 @@
   --jesutobits-color-surface-sunken: var(--vscode-input-background);
   --jesutobits-color-text: var(--vscode-foreground);
   --jesutobits-color-text-muted: var(--vscode-descriptionForeground);
-  --jesutobits-color-text-subtle: var(
-    --vscode-disabledForeground,
-    var(--vscode-descriptionForeground)
-  );
+  /* Hints are still text to read, so never the disabled colour (WCAG AA). */
+  --jesutobits-color-text-subtle: var(--vscode-descriptionForeground);
   --jesutobits-color-text-on-accent: var(--vscode-button-foreground);
   --jesutobits-color-border: var(--vscode-widget-border, var(--vscode-panel-border, transparent));
   --jesutobits-color-border-strong: var(
@@ -35,8 +33,8 @@
   --jesutobits-color-danger-subtle: var(--vscode-inputValidation-errorBackground, transparent);
   --jesutobits-color-info: var(--vscode-editorInfo-foreground);
   --jesutobits-color-info-subtle: var(--vscode-inputValidation-infoBackground, transparent);
-  --jesutobits-color-diff-added: var(--vscode-gitDecoration-addedResourceForeground);
-  --jesutobits-color-diff-removed: var(--vscode-gitDecoration-deletedResourceForeground);
+  --jesutobits-color-diff-added: var(--vscode-diffEditor-insertedLineBackground, transparent);
+  --jesutobits-color-diff-removed: var(--vscode-diffEditor-removedLineBackground, transparent);
   --jesutobits-color-preview-chrome: var(--vscode-editorWidget-background);
   --jesutobits-color-preview-inspect: var(--vscode-focusBorder);
   --jesutobits-color-preview-draft: var(--vscode-editorWarning-foreground);

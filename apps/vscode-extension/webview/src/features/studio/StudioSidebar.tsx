@@ -65,7 +65,7 @@ export function StudioSidebar({ bridge }: { bridge: HostBridge }) {
             <Glyph name={item.icon} size={16} />
             <span className="flex-1">{item.label}</span>
             {item.badge && (
-              <span className="rounded-full bg-accent-subtle px-1.5 text-[10px] font-semibold tracking-wide text-accent">
+              <span className="rounded-full bg-accent-subtle px-1.5 text-xs font-semibold tracking-wide text-accent">
                 {item.badge}
               </span>
             )}
@@ -118,7 +118,7 @@ export function StudioSidebar({ bridge }: { bridge: HostBridge }) {
             aria-label={t("studio.side.tipButton")}
             title={t("studio.side.tipButton")}
             onClick={() => setTip((open) => !open)}
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-border-strong text-[11px] hover:text-text"
+            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-border-strong text-xs hover:text-text"
           >
             ?
           </button>
@@ -128,7 +128,7 @@ export function StudioSidebar({ bridge }: { bridge: HostBridge }) {
             aria-label={t("studio.side.tipTitle")}
             className="studio-in flex flex-col gap-1.5 rounded-xl border border-accent-subtle bg-surface-raised p-3"
           >
-            <p className="m-0 text-[10px] tracking-widest text-text-muted">
+            <p className="m-0 text-xs tracking-widest text-text-muted">
               {t("studio.side.tipEyebrow")}
             </p>
             <h3 className="m-0 font-display text-sm font-medium">{t("studio.side.tipTitle")}</h3>

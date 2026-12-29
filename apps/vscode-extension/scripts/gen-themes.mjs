@@ -55,7 +55,7 @@ export const PALETTES = [
     bg: "#eeebf4",
     panel: "#faf8fd",
     text: "#332b40",
-    accent: "#7652af",
+    accent: "#714fa8",
     light: true,
   },
   {
@@ -64,7 +64,7 @@ export const PALETTES = [
     bg: "#eeefe7",
     panel: "#fafbf5",
     text: "#303c2b",
-    accent: "#537638",
+    accent: "#4c6b33",
     light: true,
   },
 ];
@@ -87,6 +87,19 @@ const contrast = (a, b) => {
   const [x, y] = [luminance(a), luminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
+
+/** `color` moved towards `towards`, just far enough to read (WCAG AA) on every background. */
+const readable = (color, towards, backgrounds, ratio = 4.7) => {
+  for (let share = 1; share > 0; share -= 0.02) {
+    const candidate = mix(color, share, towards);
+    if (backgrounds.every((background) => contrast(candidate, background) >= ratio)) {
+      return candidate;
+    }
+  }
+  return towards;
+};
+/** `color` at `share` opacity, drawn over an opaque background. */
+const tint = (color, share, background) => mix(color, share, background);
 
 /** Syntax colours that sit with the Studio palette: soft on dark, deeper on light. */
 const SYNTAX = {
@@ -111,13 +124,29 @@ const SYNTAX = {
 };
 
 function theme(p) {
-  const muted = mix(p.text, 0.65, p.panel);
   const raised = mix(p.text, 0.07, p.panel);
+  const plain = [p.bg, p.panel, raised];
+  // Notice backgrounds, set here so the text on them is known to be readable.
+  const notice = p.light
+    ? { warning: "#f6f0d6", error: "#f8e4e4", info: "#dcebf3" }
+    : { warning: "#352a05", error: "#4a1d20", info: "#063b49" };
+  const soft = [p.bg, p.panel].map((background) => tint(p.accent, 0.1, background));
+  const muted = readable(mix(p.text, 0.65, p.panel), p.text, [...plain, ...soft, notice.warning]);
   const line = alpha(p.text, 0.1);
   const onAccent =
     contrast(p.accent, "#17161c") > contrast(p.accent, "#ffffff") ? "#17161c" : "#ffffff";
   const accentSoft = alpha(p.accent, p.light ? 0.14 : 0.16);
-  const s = SYNTAX[p.light ? "light" : "dark"];
+  const palette = SYNTAX[p.light ? "light" : "dark"];
+  const s = Object.fromEntries(
+    Object.entries(palette).map(([role, color]) => [
+      role,
+      readable(color, p.text, [
+        ...plain,
+        ...[p.bg, p.panel].map((background) => tint(color, 0.16, background)),
+        ...(role === "type" ? [notice.warning] : []),
+      ]),
+    ]),
+  );
   return {
     $schema: "vscode://schemas/color-theme",
     name: p.name,
@@ -126,8 +155,8 @@ function theme(p) {
     colors: {
       foreground: p.text,
       descriptionForeground: muted,
-      disabledForeground: mix(p.text, 0.4, p.panel),
-      errorForeground: p.light ? "#b4434d" : "#f0a2a8",
+      disabledForeground: readable(mix(p.text, 0.4, p.panel), p.text, plain, 3),
+      errorForeground: readable(p.light ? "#b4434d" : "#f0a2a8", p.text, [...plain, notice.error]),
       focusBorder: p.accent,
       "widget.border": line,
       "widget.shadow": p.light ? "#3322441a" : "#00000055",
@@ -147,6 +176,9 @@ function theme(p) {
       "input.foreground": p.text,
       "input.border": line,
       "input.placeholderForeground": muted,
+      "inputValidation.warningBackground": notice.warning,
+      "inputValidation.errorBackground": notice.error,
+      "inputValidation.infoBackground": notice.info,
       "inputOption.activeBorder": p.accent,
       "dropdown.background": raised,
       "dropdown.border": line,
@@ -225,6 +257,8 @@ function theme(p) {
       "gitDecoration.addedResourceForeground": s.string,
       "gitDecoration.modifiedResourceForeground": s.type,
       "gitDecoration.deletedResourceForeground": s.tag,
+      "diffEditor.insertedLineBackground": alpha(s.string, 0.16),
+      "diffEditor.removedLineBackground": alpha(s.tag, 0.16),
       "testing.iconPassed": s.string,
       "editorWarning.foreground": s.type,
       "editorInfo.foreground": s.func,

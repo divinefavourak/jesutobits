@@ -26,6 +26,7 @@ import {
   turnCompleted,
   turnStarted,
 } from "./test-events";
+import { expectAccessible } from "../../test/axe";
 
 const PROJECT: Project = {
   id: "prj_01JABCDEFGHJKMNPQRSTVWXYZ0",
@@ -290,5 +291,27 @@ describe("AgentPanel (UX_AND_INTERFACE.md section 6)", () => {
     await userEvent.click(within(alert).getByRole("button", { name: "Open Folder" }));
     await userEvent.click(within(alert).getByRole("button", { name: "New Project" }));
     expect(bridge.projectStarts).toEqual(["open", "new"]);
+  });
+
+  it("has no accessibility violations on either tab (NFR-011)", async () => {
+    await setupPanel({
+      history: [turnStarted({ seq: 1 }), toolStarted({ seq: 2 }), toolCompleted({ seq: 3 })],
+    });
+    await expectAccessible();
+    await userEvent.click(screen.getByRole("tab", { name: /^Activity/ }));
+    await expectAccessible();
+  });
+
+  it("moves between tabs with the arrow keys, as one Tab stop (UX 10)", async () => {
+    await setupPanel();
+    const build = screen.getByRole("tab", { name: /^Build/ });
+    const activity = screen.getByRole("tab", { name: /^Activity/ });
+    expect([build.tabIndex, activity.tabIndex]).toEqual([0, -1]);
+    build.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(activity);
+    expect(activity.getAttribute("aria-selected")).toBe("true");
+    await userEvent.keyboard("{Home}");
+    expect(build.getAttribute("aria-selected")).toBe("true");
   });
 });

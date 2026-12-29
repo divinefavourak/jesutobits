@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { MockHostBridge } from "../host-bridge";
 import { PreviewApp } from "./PreviewApp";
+import { expectAccessible } from "../test/axe";
 
 function setup(status: PreviewStatus) {
   const bridge = new MockHostBridge();
@@ -110,5 +111,11 @@ describe("PreviewApp", () => {
       log: [],
     });
     expect(await screen.findByText("Static site · live reload")).toBeTruthy();
+  });
+
+  it("has no accessibility violations at rest (NFR-011)", async () => {
+    setup(STOPPED);
+    await screen.findByRole("heading", { name: "Your preview is resting" });
+    await expectAccessible();
   });
 });

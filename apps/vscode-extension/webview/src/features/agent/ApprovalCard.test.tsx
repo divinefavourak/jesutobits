@@ -7,6 +7,7 @@ import { createWorkbench, WorkbenchProvider } from "../../state/workbench-contex
 import { ApprovalCard } from "./ApprovalCard";
 import { applyEvents, EMPTY_TIMELINE, type TimelineItem } from "./timeline-reducer";
 import { PERMISSION_ID, permissionRequested, turnStarted } from "./test-events";
+import { expectAccessible } from "../../test/axe";
 
 type PermissionItem = Extract<TimelineItem, { kind: "permission" }>;
 
@@ -159,5 +160,12 @@ describe("ApprovalCard (UX_AND_INTERFACE.md section 6.4)", () => {
       decision: "deny",
       message: "Please use src/b.ts",
     });
+  });
+
+  it("has no accessibility violations, denying too (NFR-011)", async () => {
+    renderCard(permissionItem({ diff: "@@ -1 +1 @@\n-old\n+new" }));
+    await expectAccessible();
+    await userEvent.click(screen.getByRole("button", { name: "Deny with message…" }));
+    await expectAccessible();
   });
 });

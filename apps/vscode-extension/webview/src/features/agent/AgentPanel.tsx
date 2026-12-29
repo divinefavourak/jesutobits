@@ -5,6 +5,7 @@ import { useAgent, useUi, useWorkbench } from "../../state/workbench-context";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { Markdown } from "../../ui/markdown/Markdown";
+import { onRovingKeyDown } from "../../ui/roving";
 import { Buddy, Glyph, JMark } from "../../ui/Studio";
 import { Companion } from "../companion/Companion";
 import { ThemePicker } from "../look/ThemePicker";
@@ -33,6 +34,7 @@ export function AgentPanel() {
   );
   const { agent, bridge } = useWorkbench();
   const tabIds = { chat: useId(), timeline: useId() };
+  const panelId = useId();
   const closeLook = useCallback(() => setLookOpen(false), []);
   useEffect(() => bridge.onOpenLook(() => setLookOpen(true)), [bridge]);
 
@@ -76,6 +78,7 @@ export function AgentPanel() {
       <div
         role="tablist"
         aria-label={t("panel.agent")}
+        onKeyDown={onRovingKeyDown}
         className="flex gap-6 border-b border-border px-4"
       >
         {(["chat", "timeline"] as const).map((id) => (
@@ -85,6 +88,8 @@ export function AgentPanel() {
             role="tab"
             type="button"
             aria-selected={tab === id}
+            aria-controls={panelId}
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
             className={`flex items-center gap-1.5 border-b-2 pt-1 pb-2.5 ${tab === id ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}
           >
@@ -94,7 +99,7 @@ export function AgentPanel() {
               <>
                 <span
                   aria-hidden="true"
-                  className="rounded-full bg-accent-subtle px-1.5 text-[11px] text-accent"
+                  className="rounded-full bg-accent-subtle px-1.5 text-xs text-accent"
                 >
                   {steps}
                 </span>
@@ -104,7 +109,13 @@ export function AgentPanel() {
           </button>
         ))}
       </div>
-      <div role="tabpanel" aria-labelledby={tabIds[tab]} className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        role="tabpanel"
+        id={panelId}
+        tabIndex={0}
+        aria-labelledby={tabIds[tab]}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
         {tab === "chat" && <ChatView />}
         {tab === "timeline" && <TimelineView />}
       </div>
@@ -155,6 +166,7 @@ function ModeToggle({ mode, onChange }: { mode: TurnMode; onChange: (mode: TurnM
     <div
       role="radiogroup"
       aria-label={t("agent.mode.label")}
+      onKeyDown={onRovingKeyDown}
       className="flex rounded-md border border-border"
     >
       {(["agent", "ask"] as const).map((value) => (
@@ -163,6 +175,7 @@ function ModeToggle({ mode, onChange }: { mode: TurnMode; onChange: (mode: TurnM
           type="button"
           role="radio"
           aria-checked={mode === value}
+          tabIndex={mode === value ? 0 : -1}
           title={t(`agent.mode.${value}Hint`)}
           onClick={() => onChange(value)}
           className={`px-2 py-0.5 ${mode === value ? "bg-item-active font-medium" : "text-text-muted"}`}
@@ -317,13 +330,19 @@ function TimelineView() {
         <h2 className="m-0 font-display text-lg font-medium">{t("timeline.heading")}</h2>
         <p className="m-0 text-text-muted">{t("timeline.subheading")}</p>
       </div>
-      <div role="radiogroup" aria-label={t("timeline.filter")} className="flex gap-1.5">
+      <div
+        role="radiogroup"
+        aria-label={t("timeline.filter")}
+        onKeyDown={onRovingKeyDown}
+        className="flex gap-1.5"
+      >
         {(["all", "changes", "errors"] as const).map((value) => (
           <button
             key={value}
             type="button"
             role="radio"
             aria-checked={filter === value}
+            tabIndex={filter === value ? 0 : -1}
             onClick={() => setFilter(value)}
             className={`rounded-full border px-2.5 py-0.5 text-xs ${filter === value ? "border-accent bg-accent-subtle text-text" : "border-border text-text-muted hover:text-text"}`}
           >
@@ -493,7 +512,7 @@ function Composer() {
           )}
         </div>
       </div>
-      <p className="m-0 flex items-center justify-center gap-1 pb-2.5 text-[11px] text-text-subtle">
+      <p className="m-0 flex items-center justify-center gap-1 pb-2.5 text-xs text-text-subtle">
         <Glyph name="shield" size={11} />
         {t("studio.composeHint")}
       </p>
