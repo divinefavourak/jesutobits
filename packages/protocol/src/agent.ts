@@ -223,6 +223,8 @@ export const PermissionActionSchema = z.discriminatedUnion("kind", [
     message: z.string(),
     paths: z.array(z.string()),
   }),
+  /** Starting the project's app in the preview; `argv` is what runs, null for a plain site. */
+  z.object({ kind: z.literal("preview"), argv: z.array(z.string()).nullable() }),
 ]);
 export type PermissionAction = z.infer<typeof PermissionActionSchema>;
 

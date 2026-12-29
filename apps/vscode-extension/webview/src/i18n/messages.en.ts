@@ -343,6 +343,7 @@ export const en = {
   "approval.ask.move": "Can I move this file?",
   "approval.ask.install": "Can I install packages for your app?",
   "approval.ask.command": "Can I run this command?",
+  "approval.ask.preview": "Can I start your app?",
   "approval.ask.commit": "Can I save this version of your project?",
   "approval.means.read": "What I read is sent to the AI service.",
   "approval.means.secrets":
@@ -354,6 +355,8 @@ export const en = {
     "Packages are code other people wrote. This downloads them, and they may run while they install.",
   "approval.means.command":
     "It runs on your computer. A command can change files and use the internet.",
+  "approval.means.preview":
+    "It runs your project's code on this computer and shows it in the preview.",
   "approval.means.commit": "It records these files in the project's Git history.",
   "approval.risk.read": "Reads files",
   "approval.risk.sensitive_read": "May contain secrets",
@@ -369,6 +372,8 @@ export const en = {
   "approval.action.delete": "Delete {paths}",
   "approval.action.move": "Move {from} to {to}",
   "approval.action.command": "Run {command}",
+  "approval.action.preview": "Start the preview",
+  "approval.action.previewWith": "Start the preview with {command}",
   "approval.action.git": "Commit {paths}",
   "approval.explanation": "Agent's explanation",
   "approval.changes": "Changes",
@@ -704,6 +709,7 @@ export const en = {
   "steps.read": "Looked through your project",
   "steps.changed": { one: "Changed {count} file", other: "Changed {count} files" },
   "steps.ran": { one: "Ran {count} command", other: "Ran {count} commands" },
+  "steps.started": "Started your app",
   "steps.other": { one: "Did {count} other step", other: "Did {count} other steps" },
   "steps.failed": { one: "{count} step did not work", other: "{count} steps did not work" },
   "steps.details": "Details",

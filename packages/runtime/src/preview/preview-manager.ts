@@ -266,6 +266,13 @@ export class PreviewManager {
     return running.ready;
   }
 
+  /** What `start` would run now, for the approval card; null for a site that runs no program. */
+  async command(project: PreviewProject): Promise<string[] | null> {
+    const plan = await this.plan(project, project.savedCommand);
+    if (plan.strategy === "static") return null;
+    return plan.strategy === "vite-react" ? ["vite"] : plan.argv;
+  }
+
   /** Project files changed: a static site's open pages reload. */
   filesChanged(projectId: string): void {
     if (this.running?.projectId === projectId) this.running.server?.reload();

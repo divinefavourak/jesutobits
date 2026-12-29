@@ -203,6 +203,17 @@ describe("ApprovalCard (UX_AND_INTERFACE.md section 6.4)", () => {
     expect(ask(["npm", "install", "&&", "rm"], true)).toBe("Can I run this command?");
   });
 
+  it("asks to start the app by what runs", () => {
+    renderCard(
+      permissionItem({
+        action: { kind: "preview", argv: ["npm", "run", "dev"] },
+        risk: ["execute"],
+      }),
+    );
+    expect(screen.getByRole("alertdialog", { name: "Can I start your app?" })).toBeTruthy();
+    expect(screen.getByText("Start the preview with npm run dev")).toBeTruthy();
+  });
+
   it("warns that a file may hold secrets", () => {
     renderCard(
       permissionItem({

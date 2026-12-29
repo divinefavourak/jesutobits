@@ -195,15 +195,20 @@ export function StepsLine({ items }: { items: ToolItem[] }) {
       </p>
     );
   }
-  const failed = items.filter((item) => item.status === "failed").length;
+  // A step the user said no to did not fail; the answered card under it says what happened.
+  const failed = items.filter(
+    (item) => item.status === "failed" && item.error?.code !== "permission_denied",
+  ).length;
   const worked = items.filter((item) => item.status === "ok");
   const count = (test: (item: ToolItem) => boolean) => worked.filter(test).length;
   const read = count((item) => item.category === "reading");
   const ran = count((item) => item.tool === "run_command");
+  const started = count((item) => item.category === "previewing") > 0;
   const paths = new Set(worked.flatMap((item) => (item.diff ?? []).map((file) => file.path)));
   const other = count(
     (item) =>
       item.category !== "reading" &&
+      item.category !== "previewing" &&
       !SHOWN_ELSEWHERE.has(item.category) &&
       item.tool !== "run_command" &&
       (item.diff?.length ?? 0) === 0,
@@ -212,6 +217,7 @@ export function StepsLine({ items }: { items: ToolItem[] }) {
     read > 0 && t("steps.read"),
     paths.size > 0 && t("steps.changed", { count: paths.size }),
     ran > 0 && t("steps.ran", { count: ran }),
+    started && t("steps.started"),
     other > 0 && t("steps.other", { count: other }),
     failed > 0 && t("steps.failed", { count: failed }),
   ].filter((part) => part !== false);
