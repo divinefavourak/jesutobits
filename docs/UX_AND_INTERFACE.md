@@ -15,6 +15,20 @@
 | **Calm by default** | Subtle companion, no confetti, sounds off. Expressiveness is opt-in. |
 | **Keyboard complete** | Every action is reachable from the command palette and most from shortcuts. |
 
+### 1.1 The simple view (ADR-0016)
+
+`jesutobits.view` (`auto`, `simple`, `full`) decides how much Jesutobits shows; `auto` follows the welcome popup's experience answer. Permissions and limits are the same in both views.
+
+| Agent panel | Full | Simple |
+|---|---|---|
+| Header | Session list, Agent/Ask, model and cost | Earlier chats, once there are two |
+| Steps | One row per tool call; Activity tab | One line per run of steps ("Changed 2 files"); every row under **Details** |
+| Reasoning | Folded | Under Details |
+| End of a turn | Files, line counts, label, tokens and cost, Revert turn | "I changed 2 files", the same label in plain words ("Not tested yet"), See it, Undo |
+| Approvals, limit questions | The same in both: always the exact action | |
+
+"Show more detail" and "Switch to the simple view" under the message box, or **Switch Between Simple and Full View**, change it at any time.
+
 ## 2. Information architecture
 
 ```

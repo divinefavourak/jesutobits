@@ -71,6 +71,10 @@ export const PrivacySettingsSchema = z.object({
 export const CompanionSkinSchema = z.enum(["buddy", "mark", "dot", "off"]);
 export type CompanionSkin = z.infer<typeof CompanionSkinSchema>;
 
+/** Where the user is starting from, as answered in the welcome popup; null before that. */
+export const ExperienceSchema = z.enum(["new", "some", "pro"]);
+export type Experience = z.infer<typeof ExperienceSchema>;
+
 export const AppSettingsSchema = z.object({
   schemaVersion: z.literal(SETTINGS_SCHEMA_VERSION).default(SETTINGS_SCHEMA_VERSION),
   workspace: z
@@ -99,6 +103,9 @@ export const AppSettingsSchema = z.object({
   providers: ProvidersSettingsSchema.prefault({}),
   agent: AgentSettingsSchema.prefault({}),
   privacy: PrivacySettingsSchema.prefault({}),
+  experience: ExperienceSchema.nullable().default(null),
+  /** How much the panels show (ADR-0016), already resolved from the setting and the answer. */
+  view: z.enum(["simple", "full"]).default("full"),
   /** COMPANION_SYSTEM.md section 6: the built-in skins until skin packs arrive. */
   companion: z
     .object({
@@ -118,6 +125,8 @@ export const RuntimeSettingsSchema = AppSettingsSchema.pick({
   providers: true,
   agent: true,
   privacy: true,
+  /** The agent explains itself at the user's level (AGENT_HARNESS.md section 9). */
+  experience: true,
 });
 export type RuntimeSettings = z.output<typeof RuntimeSettingsSchema>;
 

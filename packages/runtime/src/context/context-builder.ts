@@ -1,4 +1,4 @@
-import type { ModelInfo, TurnMode } from "@jesutobits/protocol";
+import type { Experience, ModelInfo, TurnMode } from "@jesutobits/protocol";
 import { systemPrompt } from "../agent/prompts/system.js";
 import type { ChatMessage, ContentPart, ModelRequest, ToolSpec } from "../providers/types.js";
 import type { StoredMessage } from "../sessions/session-store.js";
@@ -35,6 +35,8 @@ export interface ContextInput {
   mask(text: string): string;
   /** `providerOptions` passed through to the adapter. */
   providerOptions?: Record<string, unknown>;
+  /** Where the user is starting from; the prompt fits its words to it. */
+  experience?: Experience | null;
   now?: Date;
 }
 
@@ -79,6 +81,7 @@ export class ContextBuilder {
         mode: input.mode,
         workspaceKind: input.project.kind,
         restricted: !input.project.trusted,
+        experience: input.experience ?? null,
         environment: [
           environmentBlock(input),
           instructionsBlock(input.instructions, charsFor(INSTRUCTIONS_SHARE)),

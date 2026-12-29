@@ -27,6 +27,15 @@ export function t(key: MessageKey, params: Params = {}): string {
   });
 }
 
+/**
+ * `t` in plain words, for the simple view (ADR-0016): uses `simple.<key>` where there is one,
+ * else the same text as everyone sees.
+ */
+export function plain(key: MessageKey, params: Params = {}): string {
+  const variant = `simple.${key}`;
+  return t(variant in en ? (variant as MessageKey) : key, params);
+}
+
 const dateTimes = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" });
 
 /** A date and time for the locale, for example "21 Oct 2026, 14:05". */

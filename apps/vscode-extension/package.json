@@ -155,6 +155,11 @@
         "title": "Open the Learning Centre",
         "category": "Jesutobits",
         "icon": "$(book)"
+      },
+      {
+        "command": "jesutobits.switchView",
+        "title": "Switch Between Simple and Full View",
+        "category": "Jesutobits"
       }
     ],
     "walkthroughs": [
@@ -271,6 +276,21 @@
           ],
           "default": null,
           "description": "Where you are starting from, as chosen in the welcome popup."
+        },
+        "jesutobits.view": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "simple",
+            "full"
+          ],
+          "enumDescriptions": [
+            "Simple unless you chose \"I know my way around\"; full when you have not answered",
+            "Plain words and only what you need next",
+            "Every step, the model, the cost and the Activity tab"
+          ],
+          "default": "auto",
+          "description": "How much Jesutobits shows. The simple view hides details; it never changes what the agent may do."
         },
         "jesutobits.companion.skin": {
           "type": "string",

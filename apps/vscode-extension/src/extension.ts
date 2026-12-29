@@ -31,6 +31,7 @@ import {
 import type { PanelServices } from "./host/panel-messages.js";
 import { createReverseHandler } from "./host/reverse-calls.js";
 import { runtimeConfig } from "./host/runtime-config.js";
+import { resolveView } from "./host/view.js";
 import { syncProject, type RuntimeCall } from "./host/workspace-project.js";
 import { launchSpec } from "./runtime/launch.js";
 import { RpcCallError } from "./runtime/connection.js";
@@ -63,6 +64,13 @@ export function activate(context: vscode.ExtensionContext): void {
     if (problem) log("warn", `invalid Jesutobits settings, using the defaults: ${problem}`);
     return config;
   };
+  const currentView = () => {
+    const settings = vscode.workspace.getConfiguration("jesutobits");
+    return resolveView(settings.get("view"), settings.get("experience"));
+  };
+  /** Read by the Jesutobits app's core, which lays the window out for the simple view. */
+  const updateViewContext = () =>
+    vscode.commands.executeCommand("setContext", "jesutobits.simple", currentView() === "simple");
   const currentSettings = (): AppSettings => {
     const skin = CompanionSkinSchema.safeParse(
       vscode.workspace.getConfiguration("jesutobits").get("companion.skin"),
@@ -70,6 +78,7 @@ export function activate(context: vscode.ExtensionContext): void {
     return AppSettingsSchema.parse({
       ...currentConfig().settings,
       companion: { skin: skin.success ? skin.data : "buddy" },
+      view: currentView(),
     });
   };
   const openRouterRef = (): SecretRef =>
@@ -400,6 +409,15 @@ export function activate(context: vscode.ExtensionContext): void {
         : vscode.commands.executeCommand(`${AGENT_VIEW_ID}.focus`),
     ),
     vscode.commands.registerCommand("jesutobits.openPreview", startPreview),
+    vscode.commands.registerCommand("jesutobits.switchView", async () => {
+      await vscode.workspace
+        .getConfiguration("jesutobits")
+        .update(
+          "view",
+          currentView() === "simple" ? "full" : "simple",
+          vscode.ConfigurationTarget.Global,
+        );
+    }),
     vscode.commands.registerCommand("jesutobits.getStarted", getStarted),
     vscode.commands.registerCommand("jesutobits.openLearning", () => learning.show()),
     vscode.commands.registerCommand("jesutobits.changeLook", async () => {
@@ -411,6 +429,7 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration("jesutobits")) return;
+      void updateViewContext();
       runtime.call("runtime.configure", currentConfig()).catch((error: unknown) => {
         log("warn", `the runtime did not take the settings: ${String(error)}`);
       });
@@ -421,6 +440,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   runtime.start();
   void updateAccountContext();
+  void updateViewContext();
   // The Studio's middle column: with a folder open, the preview tab is there from the start,
   // resting until the user presses Start (it never runs the project's code by itself).
   if (
@@ -451,6 +471,8 @@ const NAVIGATE = {
   look: "jesutobits.changeLook",
   getStarted: "jesutobits.getStarted",
   agent: "jesutobits.openAgent",
+  preview: "jesutobits.openPreview",
+  view: "jesutobits.switchView",
 } as const;
 
 export function deactivate(): Promise<void> | undefined {

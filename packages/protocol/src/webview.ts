@@ -151,7 +151,9 @@ export const WEBVIEW_HOST_OPS = {
    */
   "ui.navigate": {
     params: z
-      .object({ to: z.enum(["recent", "learning", "look", "getStarted", "agent"]) })
+      .object({
+        to: z.enum(["recent", "learning", "look", "getStarted", "agent", "preview", "view"]),
+      })
       .strict(),
     result: z.object({}),
   },

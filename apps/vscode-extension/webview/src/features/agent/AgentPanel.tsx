@@ -1,6 +1,7 @@
 import { isFinalTurnState, type TurnMode } from "@jesutobits/protocol";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "../../i18n";
+import { useWords } from "../../state/use-words";
 import { useAgent, useUi, useWorkbench } from "../../state/workbench-context";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
@@ -11,10 +12,11 @@ import { Companion } from "../companion/Companion";
 import { ThemePicker } from "../look/ThemePicker";
 import { ApprovalCard, ResolvedApproval } from "./ApprovalCard";
 import { ConnectButtons } from "./ProviderSetup";
-import { PlanChecklist, QuestionCard, ToolRow, TurnSummaryCard } from "./TurnParts";
+import { PlanChecklist, QuestionCard, StepsLine, ToolRow, TurnSummaryCard } from "./TurnParts";
 import { liveTurn, type TimelineItem, type TurnView } from "./timeline-reducer";
 
 type Tab = "chat" | "timeline";
+type ToolItem = Extract<TimelineItem, { kind: "tool" }>;
 
 /**
  * The agent panel (UX_AND_INTERFACE.md section 6): sessions, Agent/Ask mode, the chat with
@@ -22,7 +24,10 @@ type Tab = "chat" | "timeline";
  * shows comes from runtime events through the agent store (invariant 6).
  */
 export function AgentPanel() {
-  const [tab, setTab] = useState<Tab>("chat");
+  const [chosenTab, setTab] = useState<Tab>("chat");
+  const simple = useUi((state) => state.simple);
+  const t = useWords();
+  const tab = simple ? "chat" : chosenTab;
   const [lookOpen, setLookOpen] = useState(false);
   const hasKey = useAgent((state) => state.hasKey);
   // The Activity tab counts the session's real steps (tool calls), as its timeline lists them.
@@ -41,6 +46,10 @@ export function AgentPanel() {
   useEffect(() => {
     void agent.getState().checkKey();
   }, [agent]);
+  // The simple view has no Agent/Ask switch, so it must never leave someone stuck in Ask.
+  useEffect(() => {
+    if (simple) agent.getState().setMode("agent");
+  }, [agent, simple]);
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-canvas font-ui">
@@ -68,6 +77,7 @@ export function AgentPanel() {
           <Glyph name="plus" size={17} />
         </button>
       </header>
+      <StoppedNotice />
       <AgentHeader />
       {hasKey === false && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-warning-subtle px-3 py-2">
@@ -75,45 +85,48 @@ export function AgentPanel() {
           <ConnectButtons />
         </div>
       )}
+      {!simple && (
+        <div
+          role="tablist"
+          aria-label={t("panel.agent")}
+          onKeyDown={onRovingKeyDown}
+          className="flex gap-6 border-b border-border px-4"
+        >
+          {(["chat", "timeline"] as const).map((id) => (
+            <button
+              key={id}
+              id={tabIds[id]}
+              role="tab"
+              type="button"
+              aria-selected={tab === id}
+              aria-controls={panelId}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => setTab(id)}
+              className={`flex items-center gap-1.5 border-b-2 pt-1 pb-2.5 ${tab === id ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}
+            >
+              {id === "chat" && <Glyph name="chat" size={13} />}
+              {t(`agent.tab.${id}`)}
+              {id === "timeline" && steps > 0 && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="rounded-full bg-accent-subtle px-1.5 text-xs text-accent"
+                  >
+                    {steps}
+                  </span>
+                  <span className="sr-only">{t("agent.tab.steps", { count: steps })}</span>
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
       <div
-        role="tablist"
-        aria-label={t("panel.agent")}
-        onKeyDown={onRovingKeyDown}
-        className="flex gap-6 border-b border-border px-4"
-      >
-        {(["chat", "timeline"] as const).map((id) => (
-          <button
-            key={id}
-            id={tabIds[id]}
-            role="tab"
-            type="button"
-            aria-selected={tab === id}
-            aria-controls={panelId}
-            tabIndex={tab === id ? 0 : -1}
-            onClick={() => setTab(id)}
-            className={`flex items-center gap-1.5 border-b-2 pt-1 pb-2.5 ${tab === id ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}
-          >
-            {id === "chat" && <Glyph name="chat" size={13} />}
-            {t(`agent.tab.${id}`)}
-            {id === "timeline" && steps > 0 && (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="rounded-full bg-accent-subtle px-1.5 text-xs text-accent"
-                >
-                  {steps}
-                </span>
-                <span className="sr-only">{t("agent.tab.steps", { count: steps })}</span>
-              </>
-            )}
-          </button>
-        ))}
-      </div>
-      <div
-        role="tabpanel"
         id={panelId}
         tabIndex={0}
-        aria-labelledby={tabIds[tab]}
+        {...(simple
+          ? { role: "region", "aria-label": t("agent.tab.chat") }
+          : { role: "tabpanel", "aria-labelledby": tabIds[tab] })}
         className="min-h-0 flex-1 overflow-y-auto"
       >
         {tab === "chat" && <ChatView />}
@@ -125,14 +138,38 @@ export function AgentPanel() {
   );
 }
 
+/** The runtime stopped for good: said here too, since the simple layout has no status bar. */
+function StoppedNotice() {
+  const { bridge } = useWorkbench();
+  const [stopped, setStopped] = useState(false);
+  useEffect(
+    () => bridge.onRuntimeStatus((update) => setStopped(update.status === "failed")),
+    [bridge],
+  );
+  if (!stopped) return null;
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center gap-2 border-b border-border bg-danger-subtle px-4 py-2"
+    >
+      <span className="flex-1">{t("studio.side.status.failed")}</span>
+      <Button onClick={() => void bridge.restartRuntime()}>{t("studio.side.restart")}</Button>
+    </div>
+  );
+}
+
 function AgentHeader() {
   const { agent } = useWorkbench();
   const sessions = useAgent((state) => state.sessions);
   const activeId = useAgent((state) => state.activeSessionId);
   const mode = useAgent((state) => state.mode);
   const selectId = useId();
+  const simple = useUi((state) => state.simple);
+  const t = useWords();
   const active = sessions?.find((session) => session.id === activeId);
 
+  // One chat needs no list; the plus button starts another.
+  if (simple && (sessions?.length ?? 0) < 2) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 pb-2.5">
       <label htmlFor={selectId} className="sr-only">
@@ -151,8 +188,8 @@ function AgentHeader() {
           </option>
         ))}
       </select>
-      <ModeToggle mode={mode} onChange={(next) => agent.getState().setMode(next)} />
-      {active && (
+      {!simple && <ModeToggle mode={mode} onChange={(next) => agent.getState().setMode(next)} />}
+      {!simple && active && (
         <span className="text-xs text-text-muted" title={active.modelId}>
           {active.modelId} · {t("agent.session.cost", { cost: active.costUsd.toFixed(2) })}
         </span>
@@ -221,7 +258,26 @@ function ChatView() {
   );
 }
 
+/** Runs of tool calls, which the simple view folds into one line each. */
+function folded(items: TimelineItem[]): (TimelineItem | ToolItem[])[] {
+  const groups: (TimelineItem | ToolItem[])[] = [];
+  for (const item of items) {
+    const last = groups.at(-1);
+    if (item.kind !== "tool") groups.push(item);
+    else if (Array.isArray(last)) last.push(item);
+    else groups.push([item]);
+  }
+  return groups;
+}
+
+/** What only Details shows: the model's reasoning and notes about its context. */
+const isDetail = (item: TimelineItem) => item.kind === "compaction";
+
 function TurnChat({ turn }: { turn: TurnView }) {
+  const simple = useUi((state) => state.simple);
+  const [details, setDetails] = useState(false);
+  const t = useWords();
+  const brief = simple && !details;
   return (
     <article className="studio-in flex flex-col gap-2.5">
       {turn.userText !== undefined ? (
@@ -235,25 +291,42 @@ function TurnChat({ turn }: { turn: TurnView }) {
       <p className="m-0 flex items-center gap-1.5 text-xs">
         <JMark size={17} />
         <strong className="font-medium">Jesutobits</strong>
-        <span className="text-text-muted">· {t("studio.speakerRole")}</span>
+        <span className="flex-1 text-text-muted">· {t("studio.speakerRole")}</span>
+        {simple && turn.items.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={details}
+            onClick={() => setDetails((open) => !open)}
+            className="min-h-6 rounded-sm px-1 text-text-muted underline-offset-2 hover:text-text hover:underline"
+          >
+            {t("steps.details")}
+          </button>
+        )}
       </p>
       {turn.plan && <PlanChecklist items={turn.plan} />}
-      {turn.items.map((item, index) => (
-        <ChatItem key={itemKey(item, index)} item={item} />
-      ))}
+      {brief
+        ? folded(turn.items).map((entry, index) =>
+            Array.isArray(entry) ? (
+              <StepsLine key={entry[0]!.callId} items={entry} />
+            ) : isDetail(entry) ? null : (
+              <ChatItem key={itemKey(entry, index)} item={entry} brief />
+            ),
+          )
+        : turn.items.map((item, index) => <ChatItem key={itemKey(item, index)} item={item} />)}
       {!isFinalTurnState(turn.state) && <TurnStatus turn={turn} />}
-      {isFinalTurnState(turn.state) && <TurnSummaryCard turn={turn} />}
+      {isFinalTurnState(turn.state) && <TurnSummaryCard turn={turn} brief={brief} />}
     </article>
   );
 }
 
-function ChatItem({ item }: { item: TimelineItem }) {
+function ChatItem({ item, brief = false }: { item: TimelineItem; brief?: boolean }) {
+  const t = useWords();
   switch (item.kind) {
     case "message":
       if (item.text === "" && item.reasoning === "") return null;
       return (
         <div className="max-w-full">
-          {item.reasoning !== "" && (
+          {!brief && item.reasoning !== "" && (
             <details className="mb-1 text-text-muted">
               <summary className="cursor-pointer">{t("agent.reasoning")}</summary>
               <p className="m-0 whitespace-pre-wrap text-xs">{item.reasoning}</p>
@@ -289,6 +362,7 @@ function ChatItem({ item }: { item: TimelineItem }) {
 
 /** The live turn's state in words, with Pause/Resume. Text only for real states. */
 function TurnStatus({ turn }: { turn: TurnView }) {
+  const t = useWords();
   const { agent } = useWorkbench();
   return (
     <div role="status" aria-live="polite" className="flex items-center gap-2 text-text-muted">
@@ -405,6 +479,8 @@ function itemKey(item: TimelineItem, index: number): string {
 const MODEL_SETTING = "jesutobits.providers.openrouter.defaultModel";
 
 function Composer() {
+  const simple = useUi((state) => state.simple);
+  const t = useWords();
   const { agent, ui, bridge } = useWorkbench();
   const live = useAgent((state) => liveTurn(state.timeline));
   const busy = useAgent((state) => state.busy);
@@ -512,10 +588,13 @@ function Composer() {
           )}
         </div>
       </div>
-      <p className="m-0 flex items-center justify-center gap-1 pb-2.5 text-xs text-text-subtle">
-        <Glyph name="shield" size={11} />
-        {t("studio.composeHint")}
-      </p>
+      <button
+        type="button"
+        onClick={() => void bridge.navigate("view")}
+        className="mb-1.5 min-h-6 self-center rounded-sm px-2 text-xs text-text-muted underline-offset-2 hover:text-text hover:underline"
+      >
+        {t(simple ? "view.showMore" : "view.showLess")}
+      </button>
     </div>
   );
 }

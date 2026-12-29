@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A simple view for people new to coding.** If you said you are just getting started or finding your feet, the agent panel uses plain words, folds its steps into one line and ends with See it and Undo. Everything is still there under Details, and one button switches views. Permissions are the same in both.
+- **The agent talks at your level**, and now runs your project's own checks after a change instead of saying it cannot.
 - **Easier to read.** Secondary text, links and code colours in every theme now meet WCAG AA contrast (4.5:1); the two light themes were well under it. The smallest text is 12 px; it was under 10 px.
 - **Readable changes.** Added and removed lines in approval cards have a soft background instead of a solid one that hid the text.
 - **Keyboard.** Tabs and choices in the agent panel work with the arrow keys.

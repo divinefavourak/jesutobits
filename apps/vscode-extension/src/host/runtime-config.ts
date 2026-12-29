@@ -46,6 +46,7 @@ export function runtimeConfig(read: SettingReader, appDirs: string[]): ConfigRes
         fixAttempts: read("agent.limits.fixAttempts"),
       },
     },
+    experience: read("experience"),
     privacy: {
       logModelTraffic: read("privacy.logModelTraffic"),
       providerAttributionHeaders: read("privacy.providerAttributionHeaders"),

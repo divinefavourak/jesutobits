@@ -28,6 +28,7 @@ Each ADR records one important decision: the context, the decision, the alternat
 | [0013](0013-monorepo-tooling.md) | Monorepo and build tooling | Accepted |
 | [0014](0014-trash-through-host.md) | Deleting to the OS trash through the Host | Accepted |
 | [0015](0015-code-oss-fork.md) | Build Jesutobits on a Code-OSS fork | Accepted |
+| [0016](0016-simple-view.md) | A simple view for people new to coding | Accepted |
 
 ## Writing a new ADR
 
