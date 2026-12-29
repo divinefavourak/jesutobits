@@ -25,6 +25,8 @@ export const PreviewStatusSchema = z.object({
   stage: PreviewStageSchema.optional(),
   /** Only when `failed`, and only when the cause is known. */
   problem: PreviewProblemSchema.optional(),
+  /** The program that is not there, for `missing_program`: `command` is only for reading. */
+  program: z.string().max(4000).optional(),
   /**
    * `vite-react` runs the project's Vite with visual editing; `generic` runs its dev script;
    * `static` serves its files (an `index.html` site); `command` runs the saved start command.

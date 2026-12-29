@@ -294,7 +294,7 @@ function explain(status: PreviewStatus): string {
     case undefined:
       return t("preview.failed", { detail: status.detail ?? "" });
     case "missing_program": {
-      const program = status.command?.split(" ")[0] ?? "node";
+      const program = status.program ?? "node";
       return ["node", "npm", "npx"].includes(program)
         ? t("preview.problem.missing_node")
         : t("preview.problem.missing_program", { program });

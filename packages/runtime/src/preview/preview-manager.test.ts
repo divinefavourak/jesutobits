@@ -168,9 +168,10 @@ require("node:http").createServer((q, r) => r.end("vite")).listen(port, "127.0.0
   }, 60_000);
 
   it("knows a missing program and a busy port", async () => {
-    expect(await start(true, { command: ["jesutobits-no-such-tool"] })).toMatchObject({
+    expect(await start(true, { command: ["no such tool", "app.py"] })).toMatchObject({
       state: "failed",
       problem: "missing_program",
+      program: "no such tool",
     });
     project.write("busy.js", 'console.error("Error: listen EADDRINUSE"); process.exit(1);');
     expect(await start(true, { command: ["node", "busy.js"] })).toMatchObject({

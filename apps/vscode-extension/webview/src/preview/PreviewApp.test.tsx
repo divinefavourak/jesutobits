@@ -94,8 +94,14 @@ describe("PreviewApp", () => {
   });
 
   it("names the program that is missing", async () => {
-    setup({ ...STOPPED, state: "failed", problem: "missing_program", command: "python app.py" });
-    expect(await screen.findByText(/Your app needs python/)).toBeTruthy();
+    setup({
+      ...STOPPED,
+      state: "failed",
+      problem: "missing_program",
+      program: "/opt/My Tools/run",
+      command: "/opt/My Tools/run app.py",
+    });
+    expect(await screen.findByText(/Your app needs \/opt\/My Tools\/run, which/)).toBeTruthy();
   });
 
   it("offers help when nothing says how the project starts", async () => {
