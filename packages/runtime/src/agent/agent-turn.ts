@@ -84,6 +84,7 @@ export interface TurnDeps {
   searchText?(query: TextSearchQuery, signal: AbortSignal): Promise<TextSearchResult>;
   runCommand?(argv: string[], options: CommandOptions): Promise<CommandResult>;
   startPreview?(command?: string[]): Promise<PreviewStatus>;
+  previewCommand?(): Promise<string[] | null>;
 }
 
 /** The turn was cancelled; the reason travels as the abort reason. */
@@ -442,6 +443,7 @@ export class AgentTurn {
       projectRoot: deps.project.root,
       ...(deps.runCommand && { runCommand: deps.runCommand }),
       ...(deps.startPreview && { startPreview: deps.startPreview }),
+      ...(deps.previewCommand && { previewCommand: deps.previewCommand }),
     };
   }
 

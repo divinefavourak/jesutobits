@@ -253,6 +253,24 @@ require("node:http").createServer((q, r) => r.end("vite")).listen(port, "127.0.0
     expect(saved).toEqual([["node", "api.js"]]);
   }, 60_000);
 
+  it("tells what it would run, without running it", async () => {
+    const at = (savedCommand?: string[]) =>
+      manager.command({
+        id: "prj_1",
+        root: project.root,
+        trusted: true,
+        workspace: project.workspace,
+        index: project.index,
+        ...(savedCommand && { savedCommand }),
+      });
+    project.write("index.html", "<h1>Hi</h1>");
+    expect(await at()).toBeNull();
+    expect(await at(["python", "app.py"])).toEqual(["python", "app.py"]);
+    project.write("package.json", JSON.stringify({ scripts: { dev: "node server.js" } }));
+    expect(await at()).toEqual(["npm", "run", "dev"]);
+    expect(statuses).toEqual([]);
+  });
+
   it("uses the saved command when nothing else can run the project", async () => {
     project.write("api.js", SERVER);
     const status = await start(true, { savedCommand: ["node", "api.js"] });

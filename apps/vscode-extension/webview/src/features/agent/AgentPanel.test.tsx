@@ -403,6 +403,27 @@ describe("AgentPanel in the simple view (ADR-0016)", () => {
     expect(screen.getByText("Tests failed")).toBeTruthy();
   });
 
+  it("does not call a step the user refused a failure", async () => {
+    await setupPanel({
+      history: [
+        turnStarted({ seq: 1 }),
+        toolStarted({ seq: 2, callId: CALL_ID, tool: "run_command", category: "running" }),
+        toolCompleted({
+          seq: 3,
+          callId: CALL_ID,
+          tool: "run_command",
+          ok: false,
+          summary: "Denied",
+          error: { code: "permission_denied", message: "The user said no", retryable: false },
+        }),
+        turnCompleted({ seq: 4, summary: summary() }),
+      ],
+      simple: true,
+    });
+    await screen.findByRole("button", { name: "Details" });
+    expect(screen.queryByText(/did not work/)).toBeNull();
+  });
+
   it("ends with what changed, never as tested without evidence, and offers See it and Undo", async () => {
     const { bridge } = await setupPanel({
       history: [

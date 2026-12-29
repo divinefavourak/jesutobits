@@ -25,13 +25,13 @@ export const startPreview: ToolDefinition<z.output<typeof StartPreviewInput>> = 
   timeoutMs: 120_000,
   activity: "previewing",
   availability: { requiresTrust: true },
-  classify: async (input) =>
-    input.command
-      ? {
-          classes: ["execute"],
-          action: { kind: "command", argv: input.command, cwd: ".", shell: false },
-        }
-      : { classes: ["execute"] },
+  classify: async (input, ctx) => ({
+    classes: ["execute"],
+    action: {
+      kind: "preview",
+      argv: input.command ?? (await ctx.previewCommand?.().catch(() => null)) ?? null,
+    },
+  }),
   async execute(input, ctx) {
     if (!ctx.startPreview) return toolError("not_supported", "Previews are not available here");
     let status;

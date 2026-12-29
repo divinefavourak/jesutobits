@@ -37,6 +37,10 @@ export function describeAction(action: PermissionAction): string {
       return t("approval.action.command", { command: action.argv.join(" ") });
     case "git":
       return t("approval.action.git", { paths: action.paths.join(", ") });
+    case "preview":
+      return action.argv
+        ? t("approval.action.previewWith", { command: action.argv.join(" ") })
+        : t("approval.action.preview");
   }
 }
 
@@ -70,6 +74,9 @@ export function askAbout(item: Pick<PermissionItem, "action" | "risk">): {
   const { action, risk } = item;
   if (action.kind === "git") {
     return { question: t("approval.ask.commit"), meaning: t("approval.means.commit") };
+  }
+  if (action.kind === "preview") {
+    return { question: t("approval.ask.preview"), meaning: t("approval.means.preview") };
   }
   if (action.kind === "command") {
     const kind = installs(action) ? "install" : "command";
@@ -155,7 +162,12 @@ export function ApprovalCard({ item }: { item: PermissionItem }) {
           id={`${titleId}-action`}
           className="m-0 flex items-center gap-2 rounded-md bg-surface-sunken p-2.5 break-all font-mono text-xs"
         >
-          <Glyph name={item.action.kind === "command" ? "terminal" : "code"} size={14} />
+          <Glyph
+            name={
+              item.action.kind === "command" || item.action.kind === "preview" ? "terminal" : "code"
+            }
+            size={14}
+          />
           {describeAction(item.action)}
         </p>
         {item.reasons.length > 0 && (

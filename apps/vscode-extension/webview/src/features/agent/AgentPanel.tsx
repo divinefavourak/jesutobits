@@ -62,7 +62,7 @@ export function AgentPanel() {
   }, [agent, simple]);
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-canvas font-ui">
+    <div className="relative flex h-screen min-h-0 flex-col overflow-hidden bg-canvas font-ui">
       <header className="flex items-center gap-1 px-4 pt-3.5 pb-2">
         <div className="flex-1">
           <Companion />
@@ -138,7 +138,9 @@ export function AgentPanel() {
         {...(simple
           ? { role: "region", "aria-label": t("agent.tab.chat") }
           : { role: "tabpanel", "aria-labelledby": tabIds[tab] })}
-        className="min-h-0 flex-1 overflow-y-auto"
+        // `relative`: screen-reader-only text is placed inside, so it scrolls with the chat
+        // instead of making the whole panel taller.
+        className="relative min-h-0 flex-1 overflow-y-auto"
       >
         {tab === "chat" && <ChatView scrollRef={scrollRef} />}
         {tab === "timeline" && <TimelineView />}

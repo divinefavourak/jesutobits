@@ -137,6 +137,21 @@ describe("start_preview", () => {
     }
   });
 
+  it("says what will run when the project itself decides", async () => {
+    project.ctx.previewCommand = async () => ["npm", "run", "dev"];
+    expect(await classifyInput(startPreview, {}, project.ctx)).toMatchObject({
+      classes: ["execute"],
+      action: { kind: "preview", argv: ["npm", "run", "dev"] },
+    });
+    // Nothing known yet: still asked as a preview, never as something else.
+    project.ctx.previewCommand = async () => {
+      throw new Error("No start script");
+    };
+    expect(await classifyInput(startPreview, {}, project.ctx)).toMatchObject({
+      action: { kind: "preview", argv: null },
+    });
+  });
+
   it("puts a start command on the approval card and passes it on", async () => {
     const assessment = await classifyInput(
       startPreview,
@@ -145,7 +160,7 @@ describe("start_preview", () => {
     );
     expect(assessment).toMatchObject({
       classes: ["execute"],
-      action: { kind: "command", argv: ["python", "app.py"], cwd: ".", shell: false },
+      action: { kind: "preview", argv: ["python", "app.py"] },
     });
 
     const given: unknown[] = [];

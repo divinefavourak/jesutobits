@@ -106,6 +106,8 @@ export interface ToolContext {
   runCommand?(argv: string[], options: CommandOptions): Promise<CommandResult>;
   /** Starts (or joins) the project's preview and resolves once it is ready or failed. */
   startPreview?(command?: string[]): Promise<PreviewStatus>;
+  /** What `startPreview` would run, for the approval card; null when no program runs. */
+  previewCommand?(): Promise<string[] | null>;
 }
 
 export interface CommandOptions {
