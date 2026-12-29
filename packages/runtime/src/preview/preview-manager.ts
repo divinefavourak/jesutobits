@@ -225,13 +225,11 @@ export class PreviewManager {
           onLine,
         });
       } catch (error) {
-        return this.fail(
-          running,
-          error instanceof Error ? error.message : String(error),
-          error instanceof JesutobitsError && error.code === ErrorCodes.processNotFound
-            ? "missing_program"
-            : undefined,
-        );
+        if (error instanceof JesutobitsError && error.code === ErrorCodes.processNotFound) {
+          running.status = { ...running.status, program: this.options.mask(argv[0] ?? "") };
+          return this.fail(running, error.message, "missing_program");
+        }
+        return this.fail(running, error instanceof Error ? error.message : String(error));
       }
       void running.handle.exited.then((code) => {
         if (running.stopping || this.running !== running) return;
