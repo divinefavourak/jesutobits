@@ -187,6 +187,8 @@ Code-OSS fork, Studio design (2026-10-27): the agent panel's tabs are Build (the
 
 Layout, as in the design. Left: VS Code's Explorer with the Studio section under the files (New project, Recent projects, Learning Centre, Change the look, the "Big ideas start small" card, Settings & more, the agent's real state and a beginner's tip); VS Code collapses a new Explorer view, so the welcome popup opens it as it closes (in plain VS Code, the extension does on its first run). Middle: the Studio greeting ("See what you're building." with the folder's name, `workbench.jesutobits.greeting`) above the editor, the preview tab opened at startup when a folder is open (resting until Start, `jesutobits.preview.showOnStartup`), and the Learning Centre as its own tab (Jesutobits: Open the Learning Centre); the greeting and the title-bar buttons (Get Started, New Project, Themes) are `jesutobits-ide` patch 004. Right: the agent, with Build and Activity: its view container is contributed to the secondary side bar (`viewsContainers.secondarySidebar`, no patch needed), and `workbench.secondarySideBar.defaultVisibility` defaults to `visible`, so it shows from the first window, with or without a folder. Sending with no folder open says so and offers Open Folder and New Project. The rest of the Studio design maps onto VS Code's own surfaces. The status bar shows the default permission level (shield, then Cautious, Balanced or Autonomous); a click opens "How much should I check with you?" to change `jesutobits.agent.defaultPolicyPreset`. **Jesutobits: New Project…** (also in File > New File… and the Welcome page's New File) asks "Every great thing starts somewhere." for a name, checks it is a valid Windows folder name, offers `Documents\Jesutobits Projects` or another folder, creates the folder and opens it (in a new window when one is already open). **Jesutobits: Change the Look** opens the theme picker. The preview panel follows the design: Start/Stop and Inspect / Exit Inspect, reload and open-in-browser buttons, a browser bar with the real address, resting, starting and failed states in words, a footer with the real status, and the caption "Your app runs only on this computer while you build it." The Activity tab is headed "Every little step." and counts the session's steps; a decided approval reads "Permission given. Thank you!" or "No problem. You're in control."; the turn summary opens with the files changed and lines added. The editor, file tree, Settings and notifications stay VS Code's, styled by the Studio themes.
 
+The chat follows new text while the reader is at its end; once they scroll up it stays put and offers **Jump to latest**. A sent message shows at once with "Sending…" until its turn starts; if it cannot be sent, the words go back in the message box.
+
 ### 6.2 Plan checklist
 
 Shown at the top of the active turn when the agent calls `update_plan`. Items show pending, in progress, done, skipped. A caption says "Plan written by the agent".
@@ -216,17 +218,19 @@ Row anatomy: icon, one-line summary, status (running spinner only while the runt
 ### 6.4 Approval cards
 
 ```
-┌ Approval needed · Runs code · Uses the network ───────────────────────────┐
-│ npm install date-fns                                                       │
-│ in C:\Users\ada\Jesutobits Projects\habits                                       │
-│ Packages can run install scripts.  [ ] Install without running scripts     │
+┌ Can I install packages for your app? · Runs code · Uses the network ───────┐
+│ Packages are code other people wrote. This downloads them, and they may    │
+│ run while they install.                                                    │
+│ > Run npm install date-fns                                                 │
+│ Agent's explanation: "Need a date library for the weekly view."            │
+│ "Don't ask again" covers, in this chat only: npm install date-fns          │
 │                                                                            │
-│ Agent's explanation: "Need a date library for the weekly view."           │
-│                                                                            │
-│ [Allow once] [Allow for this session ▾ rule: npm install date-fns] [Deny ▾]│
+│ [Yes] [Yes, and don't ask again for this] [No] [No, and say why…]          │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
+- The question and the sentence under it come from the action's kind and the runtime's risk classes (`askAbout` in `ApprovalCard.tsx`), never from the model. The exact command or paths are always on the card.
+- "Yes, and don't ask again for this" shows only when the request offers a session rule, with the rule in words above the buttons.
 - Focus lands on the card body, not on Allow. Enter does nothing until a button is focused (prevents accidental approval).
 - Risk labels use words ("Runs code", "Uses the network", "Deletes files", "Changes Git history") plus colour.
 - When the window is not focused, an OS notification appears (`host.notify`).
@@ -245,7 +249,11 @@ Runtime status (Ready, Restarting…), agent state text (mirrors the companion),
 
 `[● Ready 127.0.0.1:5173] [path: /dashboard] [↻] [Viewport ▾] [Inspect ⌖] [Drafts: 2 ▾] [Logs] [Open in browser] [■ Stop]`
 
-States: Not started (with Start button and detected strategy), Starting (elapsed time), Ready, Crashed (last error lines + Restart + Ask agent to fix), Stopped.
+States: Not started (with Start button), Starting, Ready, Running without a page, Could not start, Stopped.
+
+- **Starting** says how far it really is, from the runtime's `stage`: "Starting your app…" until the program prints an address, then "Your app has started. Waiting for its page…".
+- **Could not start** explains the causes the runtime recognises (`problem`: packages not installed, a program missing, the port taken) or that nothing says how to start the project; any other failure shows the runtime's own words. **Ask my co-builder to fix it** puts the problem in the message box for the user to send. The output is under Details.
+- The start-command form is hidden in the simple view until a start fails.
 
 ### 7.2 Inspect and ask the agent (J-09)
 
@@ -296,7 +304,7 @@ Windows/Linux shown; macOS uses `Cmd` for `Ctrl`.
 | Quick open file | `Ctrl+P` |
 | Search in project | `Ctrl+Shift+F` |
 | Focus agent composer | `Ctrl+L` |
-| Send message | `Ctrl+Enter` |
+| Send message | `Ctrl+Enter`; also `Enter` in the simple view (`Shift+Enter` adds a line) |
 | Stop agent | `Ctrl+.` |
 | Toggle Inspect mode | `Ctrl+Shift+C` |
 | Toggle terminal | ``Ctrl+` `` |
@@ -315,7 +323,7 @@ Phase 1 has the palette (commands that cannot run right now are not listed), qui
 - **Keyboard:** logical focus order per dock; `F6` cycles docks; tree view uses `role="tree"` with arrow navigation; tabs use `role="tablist"` and choices `role="radiogroup"`, each one Tab stop with arrow keys, Home and End inside (`ui/roving.ts`); splitters are focusable.
 - **Screen readers:** every icon button has a label; timeline rows have text summaries; the agent state and important events go to a polite live region (configurable); approval cards are `role="alertdialog"` without stealing focus from text input.
 - **Visual:** WCAG 2.2 AA contrast in built-in themes, for text on every background the panels use (`themes/themes.test.ts`); no text under 12 px; icon buttons at least 24 x 24 px; High Contrast theme; focus ring from `color.focus` token, never removed; UI scale setting; colour never the only signal (icons and words accompany risk and status colours).
-- **Motion:** OS reduced motion and the app setting disable non-essential animation, companion motion and preview highlight transitions.
+- **Motion:** three lengths (120, 180 and 260 ms) and one spring-like curve, as `--motion-*` in `styles/theme.css`; only transform and opacity move. OS reduced motion and VS Code's `workbench.reduceMotion` disable non-essential animation, companion motion and preview highlight transitions.
 - **Inspect mode:** fully keyboard operable (VISUAL_EDITING.md section 5.2).
 
 ## 11. UI copy guidelines

@@ -9,8 +9,24 @@ export type PreviewState = z.infer<typeof PreviewStateSchema>;
 /** A start command: the program and its arguments, run without a shell like `run_command`. */
 export const PreviewCommandSchema = z.array(z.string().min(1).max(4000)).min(1).max(50);
 
+/**
+ * How far a start really is: `launching` until the program prints an address, then `waiting`
+ * until that address answers.
+ */
+export const PreviewStageSchema = z.enum(["launching", "waiting"]);
+
+/** A failure Jesutobits recognises, so the panel can say in plain words what to do. */
+export const PreviewProblemSchema = z.enum(["not_installed", "missing_program", "port_busy"]);
+export type PreviewProblem = z.infer<typeof PreviewProblemSchema>;
+
 export const PreviewStatusSchema = z.object({
   state: PreviewStateSchema,
+  /** Only while `starting`. */
+  stage: PreviewStageSchema.optional(),
+  /** Only when `failed`, and only when the cause is known. */
+  problem: PreviewProblemSchema.optional(),
+  /** The program that is not there, for `missing_program`: `command` is only for reading. */
+  program: z.string().max(4000).optional(),
   /**
    * `vite-react` runs the project's Vite with visual editing; `generic` runs its dev script;
    * `static` serves its files (an `index.html` site); `command` runs the saved start command.

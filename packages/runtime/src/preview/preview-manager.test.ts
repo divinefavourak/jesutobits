@@ -82,7 +82,7 @@ describe("PreviewManager", () => {
     expect(status.strategy).toBe("generic");
     expect(status.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
     expect(await fetchText(status.url!)).toBe("hello");
-    expect(statuses.map((s) => s.state)).toEqual(["starting", "ready"]);
+    expect(statuses.map((s) => s.state)).toEqual(["starting", "starting", "ready"]);
     expect(manager.status("prj_1").state).toBe("ready");
     expect(manager.status("prj_other").state).toBe("stopped");
 
@@ -136,6 +136,48 @@ require("node:http").createServer((q, r) => r.end("vite")).listen(port, "127.0.0
     expect(status.detail).toMatch(/stopped|did not/);
     expect(status.log.join("\n")).toContain("[REDACTED]");
     expect(status.log.join("\n")).not.toContain("sk-or-secret");
+  }, 60_000);
+
+  it("says how far a start is, and drops the stage once it is over", async () => {
+    project.write("server.js", SERVER);
+    project.write("package.json", JSON.stringify({ scripts: { dev: "node server.js" } }));
+
+    const status = await start();
+
+    expect(statuses.map((s) => [s.state, s.stage])).toEqual([
+      ["starting", "launching"],
+      ["starting", "waiting"],
+      ["ready", undefined],
+    ]);
+    expect(status).not.toHaveProperty("stage");
+  }, 60_000);
+
+  it("knows a project whose packages were never installed", async () => {
+    project.write("package.json", JSON.stringify({ scripts: { dev: "node dev.js" } }));
+    project.write("dev.js", 'require("left-pad");');
+    expect(await start()).toMatchObject({ state: "failed", problem: "not_installed" });
+  }, 60_000);
+
+  it("does not blame installing when the packages are there", async () => {
+    project.write("node_modules/other/index.js", "");
+    project.write("package.json", JSON.stringify({ scripts: { dev: "node dev.js" } }));
+    project.write("dev.js", 'require("./typo");');
+    const status = await start();
+    expect(status.state).toBe("failed");
+    expect(status.problem).toBeUndefined();
+  }, 60_000);
+
+  it("knows a missing program and a busy port", async () => {
+    expect(await start(true, { command: ["no such tool", "app.py"] })).toMatchObject({
+      state: "failed",
+      problem: "missing_program",
+      program: "no such tool",
+    });
+    project.write("busy.js", 'console.error("Error: listen EADDRINUSE"); process.exit(1);');
+    expect(await start(true, { command: ["node", "busy.js"] })).toMatchObject({
+      state: "failed",
+      problem: "port_busy",
+    });
   }, 60_000);
 
   it("refuses a project with nothing to run", async () => {
@@ -210,6 +252,24 @@ require("node:http").createServer((q, r) => r.end("vite")).listen(port, "127.0.0
     expect(await fetchText(status.url!)).toBe("api");
     expect(saved).toEqual([["node", "api.js"]]);
   }, 60_000);
+
+  it("tells what it would run, without running it", async () => {
+    const at = (savedCommand?: string[]) =>
+      manager.command({
+        id: "prj_1",
+        root: project.root,
+        trusted: true,
+        workspace: project.workspace,
+        index: project.index,
+        ...(savedCommand && { savedCommand }),
+      });
+    project.write("index.html", "<h1>Hi</h1>");
+    expect(await at()).toBeNull();
+    expect(await at(["python", "app.py"])).toEqual(["python", "app.py"]);
+    project.write("package.json", JSON.stringify({ scripts: { dev: "node server.js" } }));
+    expect(await at()).toEqual(["npm", "run", "dev"]);
+    expect(statuses).toEqual([]);
+  });
 
   it("uses the saved command when nothing else can run the project", async () => {
     project.write("api.js", SERVER);

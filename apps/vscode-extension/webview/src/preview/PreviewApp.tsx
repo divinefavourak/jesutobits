@@ -1,4 +1,9 @@
-import { previewStatusEvent, type PreviewStatus } from "@jesutobits/protocol";
+import {
+  ErrorCodes,
+  JesutobitsError,
+  previewStatusEvent,
+  type PreviewStatus,
+} from "@jesutobits/protocol";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { HostBridge } from "../host-bridge";
 import { t } from "../i18n";
@@ -22,6 +27,9 @@ const STOPPED: PreviewStatus = {
 export function PreviewApp({ bridge }: { bridge: HostBridge }) {
   const [status, setStatus] = useState<PreviewStatus>(STOPPED);
   const [error, setError] = useState<string | null>(null);
+  /** Nothing says how this project starts: a next step, not an error. */
+  const [noStart, setNoStart] = useState(false);
+  const simple = useSimple(bridge);
   const [inspecting, setInspecting] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   /** Counts selections, so the inspector starts fresh for each click. */
@@ -37,7 +45,9 @@ export function PreviewApp({ bridge }: { bridge: HostBridge }) {
       .catch(() => undefined);
     return bridge.onRuntimeEvent((event) => {
       const parsed = previewStatusEvent.payload.safeParse(event);
-      if (parsed.success) setStatus(parsed.data.status);
+      if (!parsed.success) return;
+      setStatus(parsed.data.status);
+      if (parsed.data.status.state !== "stopped") setNoStart(false);
     });
   }, [bridge]);
 
@@ -63,15 +73,24 @@ export function PreviewApp({ bridge }: { bridge: HostBridge }) {
 
   const run = async (work: () => Promise<unknown>) => {
     setError(null);
+    setNoStart(false);
     try {
       await work();
     } catch (failure) {
+      if (failure instanceof JesutobitsError && failure.code === ErrorCodes.previewUnavailable) {
+        setNoStart(true);
+        return;
+      }
       setError(failure instanceof Error ? failure.message : String(failure));
     }
   };
 
   const stopped = status.state === "stopped" || status.state === "failed";
   const running = status.state === "running";
+  const failed = status.state === "failed" || noStart;
+  const explanation = noStart ? t("preview.problem.no_start") : explain(status);
+  const askFix = () =>
+    void run(() => bridge.compose(t("preview.askFixText", { problem: explanation })));
   const start = () => void run(() => bridge.rpc("preview.start", {}));
   const startWith = (command: string[]) => void run(() => bridge.rpc("preview.start", { command }));
   const strategyLabel =
@@ -167,44 +186,59 @@ export function PreviewApp({ bridge }: { bridge: HostBridge }) {
               <h2 className="m-0 font-display text-lg font-medium">
                 {status.state === "starting"
                   ? t("preview.startingTitle")
-                  : status.state === "failed"
+                  : failed
                     ? t("preview.failedTitle")
                     : running
                       ? t("preview.runningTitle")
                       : t("preview.stoppedTitle")}
               </h2>
-              <p className="m-0 max-w-md text-text-muted">
+              <p role="status" className="m-0 max-w-md text-text-muted">
                 {status.state === "starting"
-                  ? t("preview.starting")
-                  : status.state === "failed"
-                    ? t("preview.failed", { detail: status.detail ?? "" })
+                  ? t(`preview.stage.${status.stage ?? "launching"}`)
+                  : failed
+                    ? explanation
                     : running
                       ? t("preview.running")
                       : t("preview.stopped")}
               </p>
-              {stopped && (
-                <Button variant="primary" onClick={start}>
-                  {t("preview.start")}
+              {failed && (
+                <Button variant="primary" onClick={askFix}>
+                  {t("preview.askFix")}
                 </Button>
               )}
               {stopped && (
+                <Button variant={failed ? "secondary" : "primary"} onClick={start}>
+                  {t(failed ? "preview.tryAgain" : "preview.start")}
+                </Button>
+              )}
+              {/* A start command is a developer's answer: the simple view keeps it for when it helps. */}
+              {stopped && (!simple || failed || error !== null) && (
                 <CommandForm
                   initial={status.strategy === "command" ? (status.command ?? "") : ""}
-                  open={error !== null || status.state === "failed"}
+                  open={!simple && (error !== null || failed)}
                   onStart={startWith}
                 />
               )}
-              {status.log.length > 0 && (
-                <section
-                  aria-label={running ? t("preview.output") : t("preview.log")}
-                  className="w-full text-left"
-                >
-                  <pre
-                    className={`m-0 overflow-auto rounded-md bg-surface-sunken p-2 font-mono text-xs ${running ? "max-h-[60vh]" : "max-h-96"}`}
-                  >
-                    {status.log.slice(running ? -200 : -60).join("\n")}
-                  </pre>
-                </section>
+              {/* The output of a program with no page is its preview; otherwise it is detail. */}
+              {running && status.log.length > 0 && (
+                <Output label={t("preview.output")} lines={status.log} className="max-h-[60vh]" />
+              )}
+              {!running && !noStart && (status.log.length > 0 || status.problem) && (
+                <details open={!simple} className="w-full text-left">
+                  <summary className="cursor-pointer text-text-muted">
+                    {t("preview.details")}
+                  </summary>
+                  {status.problem && status.detail && (
+                    <p className="mt-2 mb-0 text-text-muted">{status.detail}</p>
+                  )}
+                  {status.log.length > 0 && (
+                    <Output
+                      label={t("preview.log")}
+                      lines={status.log.slice(-60)}
+                      className="mt-2 max-h-96"
+                    />
+                  )}
+                </details>
               )}
             </div>
           )}
@@ -220,7 +254,7 @@ export function PreviewApp({ bridge }: { bridge: HostBridge }) {
           </div>
         </div>
         {url && visual && (
-          <aside className="w-72 shrink-0 overflow-auto rounded-xl border border-border bg-surface">
+          <aside className="studio-in w-72 shrink-0 overflow-auto rounded-xl border border-border bg-surface">
             <Inspector key={selectionCount} bridge={bridge} selection={selection} />
           </aside>
         )}
@@ -230,6 +264,63 @@ export function PreviewApp({ bridge }: { bridge: HostBridge }) {
         {t("preview.caption")}
       </p>
     </div>
+  );
+}
+
+/** The simple view (ADR-0016), from the settings and their changes. */
+function useSimple(bridge: HostBridge): boolean {
+  const [simple, setSimple] = useState(false);
+  useEffect(() => {
+    let changed = false;
+    void bridge.settings
+      .get()
+      .then((settings) => !changed && setSimple(settings.view === "simple"))
+      .catch(() => undefined);
+    const stop = bridge.settings.onChange((settings) => {
+      changed = true;
+      setSimple(settings.view === "simple");
+    });
+    return () => {
+      changed = true;
+      stop();
+    };
+  }, [bridge]);
+  return simple;
+}
+
+/** Why it did not start: plain words for the causes the runtime recognises, else its own. */
+function explain(status: PreviewStatus): string {
+  switch (status.problem) {
+    case undefined:
+      return t("preview.failed", { detail: status.detail ?? "" });
+    case "missing_program": {
+      const program = status.program ?? "node";
+      return ["node", "npm", "npx"].includes(program)
+        ? t("preview.problem.missing_node")
+        : t("preview.problem.missing_program", { program });
+    }
+    default:
+      return t(`preview.problem.${status.problem}`);
+  }
+}
+
+function Output({
+  label,
+  lines,
+  className,
+}: {
+  label: string;
+  lines: string[];
+  className: string;
+}) {
+  return (
+    <section aria-label={label} className="w-full text-left">
+      <pre
+        className={`m-0 overflow-auto rounded-md bg-surface-sunken p-2 font-mono text-xs ${className}`}
+      >
+        {lines.join("\n")}
+      </pre>
+    </section>
   );
 }
 

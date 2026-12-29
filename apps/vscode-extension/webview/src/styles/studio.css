@@ -122,7 +122,7 @@
 }
 .buddy-companion .buddy-star {
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity var(--motion-base) ease;
 }
 .buddy-companion[data-kind="active"] .buddy-face {
   animation: buddy-float 1.6s ease-in-out infinite;
@@ -148,7 +148,19 @@
 
 /* New conversation content slides in gently. */
 .studio-in {
-  animation: studio-slide-in 0.3s ease;
+  animation: studio-slide-in var(--motion-slow) var(--motion-spring);
+}
+
+/* Buttons give a little when pressed; cards and chips rise a little under the pointer. */
+.press,
+.lift {
+  transition: transform var(--motion-fast) var(--motion-spring);
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.lift:hover {
+  transform: translateY(-2px);
 }
 
 @keyframes buddy-float {
@@ -209,5 +221,16 @@
   .buddy-companion[data-kind="active"] .buddy-antenna::after,
   .studio-in {
     animation: none;
+  }
+  .press:active:not(:disabled),
+  .lift:hover {
+    transform: none;
+  }
+}
+/* The same when only VS Code's own setting asks for it (`workbench.reduceMotion`). */
+.vscode-reduce-motion {
+  .press:active:not(:disabled),
+  .lift:hover {
+    transform: none;
   }
 }

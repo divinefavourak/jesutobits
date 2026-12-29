@@ -216,7 +216,7 @@ export function LearningCentre({
                   <button
                     type="button"
                     onClick={() => show(index)}
-                    className="flex w-full flex-col gap-1 rounded-lg border border-border bg-surface-raised p-3 text-left hover:-translate-y-0.5 hover:border-accent motion-reduce:hover:translate-y-0"
+                    className="flex w-full flex-col gap-1 rounded-lg border border-border bg-surface-raised p-3 text-left lift hover:border-accent"
                   >
                     <span className="flex items-center gap-2">
                       <span

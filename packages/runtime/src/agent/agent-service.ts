@@ -466,6 +466,8 @@ export class AgentService {
               await this.options.projects.previewProject(context),
               command ? { command } : {},
             ),
+          previewCommand: async () =>
+            this.options.previews!.command(await this.options.projects.previewProject(context)),
         }),
       },
       turnId,

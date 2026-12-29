@@ -46,3 +46,10 @@ body {
     transition-duration: 0ms !important;
   }
 }
+/* VS Code sets this class for `workbench.reduceMotion`, whatever the system says. */
+.vscode-reduce-motion *,
+.vscode-reduce-motion *::before,
+.vscode-reduce-motion *::after {
+  animation: none !important;
+  transition-duration: 0ms !important;
+}

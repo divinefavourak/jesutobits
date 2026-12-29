@@ -37,7 +37,61 @@ export function describeAction(action: PermissionAction): string {
       return t("approval.action.command", { command: action.argv.join(" ") });
     case "git":
       return t("approval.action.git", { paths: action.paths.join(", ") });
+    case "preview":
+      return action.argv
+        ? t("approval.action.previewWith", { command: action.argv.join(" ") })
+        : t("approval.action.preview");
   }
+}
+
+const INSTALLERS: Record<string, readonly string[]> = {
+  npm: ["install", "i", "ci", "add"],
+  pnpm: ["install", "i", "add"],
+  yarn: ["install", "add"],
+  bun: ["install", "i", "add"],
+  pip: ["install"],
+  pip3: ["install"],
+};
+
+/** Whether the command only installs packages for this project (never a guess: argv, no shell). */
+function installs(action: PermissionAction): boolean {
+  if (action.kind !== "command" || action.shell) return false;
+  const [program = "", verb = "", ...rest] = action.argv;
+  return (
+    (Object.hasOwn(INSTALLERS, program) ? INSTALLERS[program]! : []).includes(verb) &&
+    !rest.some((arg) => arg === "-g" || arg.startsWith("--global") || arg.startsWith("--location"))
+  );
+}
+
+/**
+ * The card's question and what a yes means. Both come from the action and the runtime's risk
+ * classes, never from anything the model wrote.
+ */
+export function askAbout(item: Pick<PermissionItem, "action" | "risk">): {
+  question: string;
+  meaning: string;
+} {
+  const { action, risk } = item;
+  if (action.kind === "git") {
+    return { question: t("approval.ask.commit"), meaning: t("approval.means.commit") };
+  }
+  if (action.kind === "preview") {
+    return { question: t("approval.ask.preview"), meaning: t("approval.means.preview") };
+  }
+  if (action.kind === "command") {
+    const kind = installs(action) ? "install" : "command";
+    return { question: t(`approval.ask.${kind}`), meaning: t(`approval.means.${kind}`) };
+  }
+  if (action.op === "read" && risk.includes("sensitive_read")) {
+    return { question: t("approval.ask.secrets"), meaning: t("approval.means.secrets") };
+  }
+  return {
+    // A move names two paths, but it is one file.
+    question: t(`approval.ask.${action.op}`, {
+      count: action.op === "move" ? 1 : action.paths.length,
+    }),
+    meaning: t(`approval.means.${action.op}`),
+  };
 }
 
 /**
@@ -73,12 +127,13 @@ export function ApprovalCard({ item }: { item: PermissionItem }) {
       .finally(() => setSent(false));
   };
   const offers = (decision: PermissionDecision) => item.options.includes(decision);
+  const { question, meaning } = askAbout(item);
 
   return (
     <div
       role="alertdialog"
       aria-labelledby={titleId}
-      aria-describedby={`${titleId}-action`}
+      aria-describedby={`${titleId}-means ${titleId}-action`}
       className="studio-in rounded-lg border border-warning-subtle bg-warning-subtle p-3.5"
     >
       <div
@@ -89,10 +144,10 @@ export function ApprovalCard({ item }: { item: PermissionItem }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <h3
             id={titleId}
-            className="m-0 flex items-center gap-1.5 text-[13px] font-medium text-warning"
+            className="m-0 flex items-center gap-1.5 text-sm font-medium text-warning"
           >
             <Glyph name="shield" size={16} />
-            {t("approval.title")}
+            {question}
           </h3>
           {[...new Set(item.risk)].map((risk) => (
             <Badge key={risk} tone={RISK_TONE[risk]}>
@@ -100,11 +155,19 @@ export function ApprovalCard({ item }: { item: PermissionItem }) {
             </Badge>
           ))}
         </div>
+        <p id={`${titleId}-means`} className="m-0">
+          {meaning}
+        </p>
         <p
           id={`${titleId}-action`}
           className="m-0 flex items-center gap-2 rounded-md bg-surface-sunken p-2.5 break-all font-mono text-xs"
         >
-          <Glyph name={item.action.kind === "command" ? "terminal" : "code"} size={14} />
+          <Glyph
+            name={
+              item.action.kind === "command" || item.action.kind === "preview" ? "terminal" : "code"
+            }
+            size={14}
+          />
           {describeAction(item.action)}
         </p>
         {item.reasons.length > 0 && (

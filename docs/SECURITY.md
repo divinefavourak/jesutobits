@@ -110,7 +110,7 @@ Blocked without an approval card; the model receives `permission_denied` with th
 
 ### 4.4 Rules and scopes
 
-When the user answers an approval, they can choose:
+When the user answers an approval, they can choose (the card's buttons are Yes; Yes, and don't ask again for this; No; No, and say why):
 
 | Choice | Effect |
 |---|---|

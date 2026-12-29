@@ -320,6 +320,68 @@ describe("AgentPanel (UX_AND_INTERFACE.md section 6)", () => {
   });
 });
 
+describe("AgentPanel chat flow", () => {
+  it("shows a sent message at once, and only once when its turn starts", async () => {
+    const { bridge } = await setupPanel();
+    let accept: (value: { turnId: string }) => void = () => undefined;
+    bridge.handle("agent.sendMessage", () => new Promise((resolve) => (accept = resolve)));
+
+    const composer = screen.getByLabelText<HTMLTextAreaElement>("Message to the agent");
+    await userEvent.type(composer, "Make a quiz{Control>}{Enter}{/Control}");
+    expect(composer.value).toBe("");
+    expect(screen.getByText("Make a quiz")).toBeTruthy();
+    expect(screen.getByText("Sending…")).toBeTruthy();
+
+    await act(async () => {
+      bridge.emitEvent(turnStarted({ seq: 1, text: "Make a quiz" }));
+      accept({ turnId: TURN_ID });
+    });
+    expect(screen.getAllByText("Make a quiz")).toHaveLength(1);
+    expect(screen.queryByText("Sending…")).toBeNull();
+  });
+
+  it("puts the words back in the box when sending fails, before anything typed since", async () => {
+    const { bridge } = await setupPanel();
+    let refuse: (error: Error) => void = () => undefined;
+    bridge.handle("agent.sendMessage", () => new Promise((_, reject) => (refuse = reject)));
+
+    const composer = screen.getByLabelText<HTMLTextAreaElement>("Message to the agent");
+    await userEvent.type(composer, "Make a quiz{Control>}{Enter}{/Control}");
+    await userEvent.type(composer, "and a timer");
+    await act(async () => refuse(new Error("Offline")));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Offline");
+    expect(composer.value).toBe("Make a quiz\n\nand a timer");
+    expect(screen.queryByText("Sending…")).toBeNull();
+  });
+
+  it("follows new text at the end, and leaves someone reading further up alone", async () => {
+    const { bridge } = await setupPanel({ history: completedTurn() });
+    const chat = screen.getByRole("tabpanel");
+    let height = 1000;
+    Object.defineProperty(chat, "scrollHeight", { get: () => height });
+    Object.defineProperty(chat, "clientHeight", { get: () => 300 });
+    const grow = (seq: number) => {
+      height += 500;
+      act(() => bridge.emitEvent(modelStepCompleted({ seq, step: seq, text: `Part ${seq}` })));
+    };
+
+    grow(4);
+    expect(chat.scrollTop).toBe(1500);
+    expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+
+    chat.scrollTop = 200;
+    act(() => void chat.dispatchEvent(new Event("scroll")));
+    grow(5);
+    expect(chat.scrollTop).toBe(200);
+
+    await userEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
+    expect(chat.scrollTop).toBe(2000);
+    expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+    expect(document.activeElement).toBe(chat);
+  });
+});
+
 describe("AgentPanel in the simple view (ADR-0016)", () => {
   it("leaves out the mode switch, model, cost and Activity tab", async () => {
     await setupPanel({ history: turnWithTools(), simple: true });
@@ -339,6 +401,27 @@ describe("AgentPanel in the simple view (ADR-0016)", () => {
     expect(details.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("Edited src/a.ts (+2 −1)")).toBeTruthy();
     expect(screen.getByText("Tests failed")).toBeTruthy();
+  });
+
+  it("does not call a step the user refused a failure", async () => {
+    await setupPanel({
+      history: [
+        turnStarted({ seq: 1 }),
+        toolStarted({ seq: 2, callId: CALL_ID, tool: "run_command", category: "running" }),
+        toolCompleted({
+          seq: 3,
+          callId: CALL_ID,
+          tool: "run_command",
+          ok: false,
+          summary: "Denied",
+          error: { code: "permission_denied", message: "The user said no", retryable: false },
+        }),
+        turnCompleted({ seq: 4, summary: summary() }),
+      ],
+      simple: true,
+    });
+    await screen.findByRole("button", { name: "Details" });
+    expect(screen.queryByText(/did not work/)).toBeNull();
   });
 
   it("ends with what changed, never as tested without evidence, and offers See it and Undo", async () => {
@@ -372,6 +455,16 @@ describe("AgentPanel in the simple view (ADR-0016)", () => {
     act(() => bridge.setStatus({ status: "failed", detail: "exited" }));
     const alert = screen.getByRole("alert");
     expect(within(alert).getByRole("button", { name: "Restart" })).toBeTruthy();
+  });
+
+  it("sends on Enter; Shift+Enter adds a line", async () => {
+    const { sends } = await setupPanel({ history: completedTurn(), simple: true });
+    const composer = screen.getByLabelText("Message to the agent");
+    await userEvent.type(composer, "One{Shift>}{Enter}{/Shift}two");
+    expect(sends).toHaveLength(0);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sends).toHaveLength(1));
+    expect(sends[0]).toMatchObject({ text: "One\ntwo" });
   });
 
   it("switches views from the panel, and is accessible", async () => {
